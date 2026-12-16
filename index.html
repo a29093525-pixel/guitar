@@ -52,11 +52,13 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 #textView p{margin:0 0 14px}
 #tracksHeading{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #backToPlaylistsBtn{flex:0 0 auto}
+#settingsHeading{flex:1;min-width:0}
+#backToMainBtn{flex:0 0 auto}
 #addTrackBtn{flex:0 0 auto}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612170750"></script>
+<script src="config.js?v=202612170800"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
@@ -65,6 +67,7 @@ a{color:#fff}
 <section id="mainView">
 <div class="topBar">
 <div class="topRow">
+<button class="circle" id="backToPlaylistsBtn" type="button" aria-label="返回播放清單" hidden><span aria-hidden="true">←</span></button>
 <button class="circle" id="settingsBtn" type="button" aria-label="設定"><span aria-hidden="true">⚙</span></button>
 </div>
 </div>
@@ -92,7 +95,6 @@ a{color:#fff}
 
 <div id="tracksView" hidden>
 <div class="topRow">
-<button class="circle" id="backToPlaylistsBtn" type="button" aria-label="返回播放清單"><span aria-hidden="true">←</span></button>
 <h2 id="tracksHeading" tabindex="0"></h2>
 <button class="primary" id="addTrackBtn" type="button">＋ 加入檔案</button>
 </div>
@@ -117,8 +119,8 @@ a{color:#fff}
 
 <section id="settingsView" hidden>
 <div class="topRow">
+<button class="circle" id="backToMainBtn" type="button" aria-label="返回，目前在設定"><span aria-hidden="true">←</span></button>
 <h1 id="settingsHeading" tabindex="0">設定</h1>
-<button class="circle" id="backToMainBtn" type="button" aria-label="返回"><span aria-hidden="true">←</span></button>
 </div>
 <p id="settingsStatus" class="srOnly" role="status" aria-live="polite"></p>
 <button class="wide primary" id="loginBtn" type="button">登入雲端</button>
@@ -280,6 +282,8 @@ function applyView(){
   $('addPanel').hidden=!panelOpen;
   $('playlistsView').hidden=panelOpen||view!=='playlists';
   $('tracksView').hidden=panelOpen||view!=='tracks';
+  $('backToPlaylistsBtn').hidden=!(panelOpen||view==='tracks');
+  if(panelOpen)$('backToPlaylistsBtn').setAttribute('aria-label','返回，目前在建立播放清單');
 }
 function render(focusKey){
   var pList=$('playlistList'),tList=$('trackList');
@@ -404,7 +408,7 @@ function deleteTrack(i){
   if(wasCurrent)stopAudio();
   if(current>=pl.tracks.length)current=pl.tracks.length-1;
   if(pl.tracks[current])pl.lastTrackId=pl.tracks[current].id;
-  save();render();$('tracksHeading').focus();
+  save();render();$('backToPlaylistsBtn').focus();
   say('已刪除'+t.name+'。');
 }
 function addToPlaylist(pl,newTracks){
@@ -1078,7 +1082,7 @@ $('progress').addEventListener('change',function(){
 $('settingsBtn').addEventListener('click',function(){
   $('mainView').hidden=true;$('settingsView').hidden=false;
   $('settingsStatus').textContent='';
-  $('settingsHeading').focus();
+  $('backToMainBtn').focus();
 });
 $('backToMainBtn').addEventListener('click',function(){
   $('settingsView').hidden=true;$('mainView').hidden=false;
@@ -1125,6 +1129,7 @@ function openAddToCurrent(){
 $('addBtn').addEventListener('click',openAddNew);
 $('addTrackBtn').addEventListener('click',openAddToCurrent);
 $('backToPlaylistsBtn').addEventListener('click',function(){
+  if(panelOpen){closeAdd('addBtn');say('已取消。');return;}
   view='playlists';openMenu='';render(activeId?'playlist:'+activeId:null);
 });
 function readName(){
@@ -1166,7 +1171,7 @@ async function commitItems(items,skipped){
   panelOpen=false;
   var added=addToPlaylist(pl,items.map(function(item){return item.track;}));
   if(skipped)say('已加入'+added+'個檔案。有'+skipped+'個是照片或 pdf，不能播，沒有加入。');
-  $('tracksHeading').focus();
+  $('backToPlaylistsBtn').focus();
   cacheInBackground(toCache);
 }
 async function handleLocalFiles(input){
@@ -1274,7 +1279,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612170750';
+var APP_VERSION='202612170800';
 var swReg=null,checkingUpdate=false;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
