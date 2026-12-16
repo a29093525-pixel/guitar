@@ -41,9 +41,6 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 .row .more{width:56px;flex:0 0 auto;text-align:center;font-size:24px}
 .row .current{background:#fff;color:#000;font-weight:700}
 .deleteBtn{display:block;width:100%;background:#fff;color:#000;font-weight:700}
-.checkRow{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:2px solid #444;cursor:pointer}
-.checkRow input{width:30px;height:30px;flex:0 0 auto;accent-color:#fff}
-.checkRow span{overflow-wrap:anywhere}
 .small{font-size:17px;color:#ddd}
 #video{width:100%;max-height:42vh;background:#000;display:block}
 #textView{padding:8px 2px;font-size:20px}
@@ -80,32 +77,14 @@ a{color:#fff}
 <div id="textView" hidden></div>
 
 <input id="localFiles" type="file" accept="audio/*,video/*,text/plain,.txt,.md" multiple hidden>
-<input id="localFolder" type="file" webkitdirectory multiple hidden>
 
 <div id="addPanel" hidden>
-<div id="nameStep">
 <h2 id="nameHeading" tabindex="-1">建立播放清單</h2>
 <label for="playlistNameInput">播放清單名稱</label>
 <input id="playlistNameInput" type="text" autocomplete="off" placeholder="例如流行歌曲">
-<button class="wide primary" id="nameNextBtn" type="button">下一步，加入檔案</button>
+<button class="wide primary" id="pickFilesBtn" type="button">選擇檔案</button>
+<button class="wide" id="pickCloudBtn" type="button" hidden>選雲端檔案</button>
 <button class="wide" id="nameCancelBtn" type="button">取消</button>
-</div>
-<div id="sourceStep" hidden>
-<h2 id="sourceHeading" tabindex="-1">加入檔案</h2>
-<button class="wide primary" id="pickFilesBtn" type="button">選手機或電腦檔案</button>
-<button class="wide" id="pickFolderBtn" type="button">選整個資料夾</button>
-<button class="wide" id="pickCloudBtn" type="button">選雲端檔案</button>
-<button class="wide" id="sourceBackBtn" type="button">返回改名稱</button>
-<button class="wide" id="sourceCancelBtn" type="button">取消</button>
-</div>
-<div id="candidateStep" hidden>
-<h2 id="candidateHeading" tabindex="-1">選擇要加入的檔案</h2>
-<label class="checkRow" for="selectAll"><input id="selectAll" type="checkbox" checked><span>全選</span></label>
-<div id="candidateList"></div>
-<button class="wide primary" id="addSelectedBtn" type="button">確定加入</button>
-<button class="wide" id="candidateBackBtn" type="button">返回重新選檔案</button>
-<button class="wide" id="cancelCandidateBtn" type="button">取消</button>
-</div>
 </div>
 
 <div id="playlistsView">
@@ -153,7 +132,7 @@ var cfg=window.CLOUD_PLAYER_CONFIG||{};
 var $=function(id){return document.getElementById(id);};
 var audioEl=$('audio'),videoEl=$('video'),audio=audioEl,statusEl=$('status'),nowEl=$('nowPlaying');
 var textState=null,speechGen=0;
-var playlists=[],activeId='',current=-1,openMenu='',candidates=null;
+var playlists=[],activeId='',current=-1,openMenu='';
 var view='playlists',panelOpen=false,wizardReturn='playlists',wizardSkipName=false,pendingName='';
 var accessToken='',tokenClient=null,pickerReady=false,pendingAdd=false,loadingId='';
 try{
@@ -676,18 +655,15 @@ $('seekSeconds').addEventListener('change',function(){
   seekSeconds=parseInt(this.value,10);save();updateSeekButtons();
   say('倒退和快進改成'+secText(seekSeconds)+'。');
 });
-/* 加入：先命名，再選檔案，全選確認 */
+/* 加入：命名後選檔案，選完直接加入 */
 function configReady(){return !!(cfg.clientId&&cfg.apiKey&&cfg.appId);}
-function showAddStep(step){
+function showNamePanel(){
   panelOpen=true;
-  $('nameStep').hidden=step!=='name';
-  $('sourceStep').hidden=step!=='source';
-  $('candidateStep').hidden=step!=='candidate';
-  $('sourceBackBtn').hidden=wizardSkipName;
+  $('pickCloudBtn').hidden=!configReady();
   applyView();
 }
 function closeAdd(focusId){
-  panelOpen=false;candidates=null;pendingAdd=false;
+  panelOpen=false;pendingAdd=false;
   view=wizardReturn;
   render();
   if(focusId&&$(focusId))$(focusId).focus();
@@ -695,73 +671,76 @@ function closeAdd(focusId){
 function openAddNew(){
   wizardReturn='playlists';wizardSkipName=false;pendingName='';
   $('playlistNameInput').value='';
-  showAddStep('name');
+  showNamePanel();
   $('playlistNameInput').focus();
-  say('先寫播放清單名稱。');
+  say('先寫播放清單名稱，再按選擇檔案。');
 }
 function openAddToCurrent(){
   var pl=active();if(!pl)return;
   wizardReturn='tracks';wizardSkipName=true;pendingName=pl.name;
-  $('sourceHeading').textContent='加入檔案到'+pl.name;
-  showAddStep('source');
-  $('sourceHeading').focus();
+  panelOpen=false;
+  $('localFiles').click();
 }
 $('addBtn').addEventListener('click',openAddNew);
 $('addTrackBtn').addEventListener('click',openAddToCurrent);
 $('backToPlaylistsBtn').addEventListener('click',function(){
   view='playlists';openMenu='';render(activeId?'playlist:'+activeId:null);
 });
-function nameNext(){
+function readName(){
   var name=$('playlistNameInput').value.trim();
-  if(!name){say('先寫播放清單名稱。');$('playlistNameInput').focus();return;}
+  if(!name){say('先寫播放清單名稱。');$('playlistNameInput').focus();return '';}
   pendingName=name;
-  $('sourceHeading').textContent='加入檔案到'+name;
-  showAddStep('source');
-  $('sourceHeading').focus();
-  say('清單名稱是'+name+'。接著選檔案從哪裡加入。');
+  return name;
 }
-$('nameNextBtn').addEventListener('click',nameNext);
-$('playlistNameInput').addEventListener('keydown',function(e){
-  if(e.key==='Enter'){e.preventDefault();nameNext();}
+$('pickFilesBtn').addEventListener('click',function(){
+  if(readName())$('localFiles').click();
 });
-$('nameCancelBtn').addEventListener('click',function(){closeAdd('addBtn');say('已取消。');});
-$('sourceBackBtn').addEventListener('click',function(){
-  showAddStep('name');$('playlistNameInput').focus();
-});
-$('sourceCancelBtn').addEventListener('click',function(){
-  closeAdd(wizardReturn==='tracks'?'addTrackBtn':'addBtn');say('已取消加入。');
-});
-$('pickFilesBtn').addEventListener('click',function(){$('localFiles').click();});
-$('pickFolderBtn').addEventListener('click',function(){$('localFolder').click();});
 $('pickCloudBtn').addEventListener('click',function(){
+  if(!readName())return;
   if(accessToken){openPicker();return;}
-  if(!configReady()){
-    say('雲端登入還沒開通。先選手機或電腦檔案。');
-    $('pickFilesBtn').focus();return;
-  }
   pendingAdd=true;requestLogin();
 });
+$('playlistNameInput').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){e.preventDefault();$('pickFilesBtn').click();}
+});
+$('nameCancelBtn').addEventListener('click',function(){closeAdd('addBtn');say('已取消。');});
 function playableFile(f){
   return /^audio\//.test(f.type||'')||/^video\//.test(f.type||'')||/^text\//.test(f.type||'')
     ||/\.(mp3|m4a|aac|wav|ogg|flac|mp4|mov|webm|txt|md)$/i.test(f.name||'');
+}
+function commitItems(items){
+  if(!items.length){say('沒有選到可以播的檔案。');return;}
+  var name=pendingName;
+  var pl=playlists.find(function(p){return p.name===name;});
+  if(!pl){
+    pl={id:newId('list'),name:name,tracks:[],lastTrackId:''};
+    playlists.push(pl);
+  }
+  items.forEach(function(item){
+    if(item.file){
+      if(localUrls[item.track.id])URL.revokeObjectURL(localUrls[item.track.id]);
+      localUrls[item.track.id]=URL.createObjectURL(item.file);
+      cachePut(item.track.id,item.file);
+    }
+  });
+  panelOpen=false;
+  addToPlaylist(pl,items.map(function(item){return item.track;}));
+  $('tracksHeading').focus();
 }
 function handleLocalFiles(input){
   var files=Array.from(input.files||[]).filter(playableFile);
   input.value='';
   if(!files.length){say('沒有選到可以播的檔案。');return;}
-  files.sort(function(a,b){
-    return (a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,'zh-Hant',{numeric:true});
-  });
+  files.sort(function(a,b){return a.name.localeCompare(b.name,'zh-Hant',{numeric:true});});
   var seen={},items=[];
   files.forEach(function(f){
     var id='local:'+f.name+':'+f.size+':'+f.lastModified;
     if(seen[id])return;seen[id]=true;
     items.push({track:{id:id,name:f.name,source:'local',mime:f.type},file:f});
   });
-  showCandidates(items);
+  commitItems(items);
 }
 $('localFiles').addEventListener('change',function(){handleLocalFiles(this);});
-$('localFolder').addEventListener('change',function(){handleLocalFiles(this);});
 
 /* 雲端登入和選檔 */
 function requestLogin(){
@@ -818,7 +797,7 @@ function pickerCallback(data){
   var items=docs.map(function(d){
     return {track:{id:'drive:'+d.id,name:d.name,source:'drive',driveId:d.id,mime:d.mimeType||''}};
   });
-  if(items.length)showCandidates(items);
+  if(items.length)commitItems(items);
 }
 async function listFolder(folder){
   say('正在讀資料夾，'+folder.name+'。');
@@ -837,77 +816,14 @@ async function listFolder(folder){
       return {track:{id:'drive:'+f.id,name:f.name,source:'drive',driveId:f.id,mime:f.mimeType||''}};
     });
     if(!files.length){
-      say('這個資料夾讀不到可以播的檔案。請返回重新選檔案，直接勾選檔案加入。');
+      say('這個資料夾讀不到可以播的檔案，請直接選檔案加入。');
       return;
     }
-    showCandidates(files);
+    commitItems(files);
   }catch(e){
-    say('資料夾讀不到。請返回重新選檔案，直接勾選檔案加入。');
+    say('資料夾讀不到，請直接選檔案加入。');
   }
 }
-function showCandidates(items){
-  candidates={name:pendingName,items:items};
-  $('candidateHeading').textContent=pendingName+'，選要加入的檔案';
-  var box=$('candidateList');box.innerHTML='';
-  items.forEach(function(item,i){
-    var label=document.createElement('label');label.className='checkRow';
-    label.htmlFor='candidate-'+i;
-    var input=document.createElement('input');input.type='checkbox';input.checked=true;
-    input.className='candidateCheck';input.dataset.index=i;input.id='candidate-'+i;
-    var span=document.createElement('span');span.textContent=item.track.name;
-    label.appendChild(input);label.appendChild(span);box.appendChild(label);
-  });
-  $('selectAll').checked=true;$('selectAll').indeterminate=false;
-  showAddStep('candidate');
-  $('candidateHeading').focus();
-  say(pendingName+'，有'+items.length+'個檔案。已經全選，也可以一個一個取消勾選。');
-}
-$('selectAll').addEventListener('change',function(){
-  var checked=this.checked;
-  document.querySelectorAll('.candidateCheck').forEach(function(c){c.checked=checked;});
-  this.indeterminate=false;
-  say(checked?'已全選。':'已全部取消勾選。');
-});
-$('candidateList').addEventListener('change',function(){
-  var all=Array.from(document.querySelectorAll('.candidateCheck'));
-  var checkedCount=all.filter(function(c){return c.checked;}).length;
-  $('selectAll').checked=all.length>0&&checkedCount===all.length;
-  $('selectAll').indeterminate=checkedCount>0&&checkedCount<all.length;
-});
-$('addSelectedBtn').addEventListener('click',function(){
-  if(!candidates)return;
-  var selected=Array.from(document.querySelectorAll('.candidateCheck'))
-    .filter(function(c){return c.checked;})
-    .map(function(c){return candidates.items[parseInt(c.dataset.index,10)];});
-  if(!selected.length){say('還沒有勾選檔案。');return;}
-  var name=candidates.name;
-  var pl=playlists.find(function(p){return p.name===name;});
-  if(!pl){
-    pl={id:newId('list'),name:name,tracks:[],lastTrackId:''};
-    playlists.push(pl);
-  }
-  selected.forEach(function(item){
-    if(item.file){
-      if(localUrls[item.track.id])URL.revokeObjectURL(localUrls[item.track.id]);
-      localUrls[item.track.id]=URL.createObjectURL(item.file);
-      cachePut(item.track.id,item.file);
-    }
-  });
-  candidates=null;panelOpen=false;
-  addToPlaylist(pl,selected.map(function(item){return item.track;}));
-  $('tracksHeading').focus();
-});
-$('candidateBackBtn').addEventListener('click',function(){
-  candidates=null;
-  $('sourceHeading').textContent='加入檔案到'+pendingName;
-  showAddStep('source');
-  $('sourceHeading').focus();
-});
-$('cancelCandidateBtn').addEventListener('click',function(){
-  closeAdd(wizardReturn==='tracks'?'addTrackBtn':'addBtn');
-  say('已取消加入。');
-});
-
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js').catch(function(){});
 }
