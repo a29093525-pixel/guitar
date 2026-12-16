@@ -50,7 +50,7 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612162245"></script>
+<script src="config.js?v=202612162250"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
@@ -59,7 +59,7 @@ a{color:#fff}
 <section id="mainView">
 <div class="playerBar" role="group" aria-label="播放操作">
 <div class="topRow">
-<p id="nowPlaying">尚未選擇</p>
+<h1 id="nowPlaying" tabindex="0" aria-label="現在播放，尚未選擇">尚未選擇</h1>
 <button class="circle" id="settingsBtn" type="button" aria-label="設定"><span aria-hidden="true">⚙</span></button>
 </div>
 <div class="controls">
@@ -70,16 +70,16 @@ a{color:#fff}
 <button id="nextBtn" type="button" aria-label="下一首"><span aria-hidden="true">⏭</span></button>
 <button class="seek" id="forwardBtn" type="button" aria-label="快進十五秒"><span aria-hidden="true">↻<span id="forwardSec">15</span></span></button>
 </div>
-<input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放進度">
+<input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放進度" aria-valuetext="尚未播放">
 <p id="status" class="srOnly" role="status" aria-live="polite"></p>
 </div>
-<video id="video" playsinline preload="metadata" hidden></video>
-<div id="textView" hidden></div>
+<video id="video" playsinline preload="metadata" hidden aria-hidden="true" tabindex="-1"></video>
+<div id="textView" hidden role="region" aria-label="文字內容"></div>
 
 <input id="localFiles" type="file" multiple hidden aria-label="選擇檔案">
 
 <div id="addPanel" hidden>
-<h2 id="nameHeading" tabindex="-1">建立播放清單</h2>
+<h2 id="nameHeading" tabindex="0">建立播放清單</h2>
 <label for="playlistNameInput">播放清單名稱</label>
 <input id="playlistNameInput" type="text" autocomplete="off" placeholder="例如流行歌曲">
 <button class="wide primary" id="pickFilesBtn" type="button">選擇檔案</button>
@@ -89,7 +89,7 @@ a{color:#fff}
 
 <div id="playlistsView">
 <div class="topRow">
-<h2 id="playlistsHeading" tabindex="-1">播放清單</h2>
+<h2 id="playlistsHeading" tabindex="0">播放清單</h2>
 <button class="primary" id="addBtn" type="button">＋ 加入</button>
 </div>
 <div id="playlistList"></div>
@@ -97,7 +97,7 @@ a{color:#fff}
 
 <div id="tracksView" hidden>
 <div class="topRow">
-<h2 id="tracksHeading" tabindex="-1"></h2>
+<h2 id="tracksHeading" tabindex="0"></h2>
 <button class="primary" id="addTrackBtn" type="button">＋ 加入檔案</button>
 <button class="circle" id="backToPlaylistsBtn" type="button" aria-label="返回播放清單"><span aria-hidden="true">←</span></button>
 </div>
@@ -107,7 +107,7 @@ a{color:#fff}
 
 <section id="settingsView" hidden>
 <div class="topRow">
-<h1 id="settingsHeading" tabindex="-1">設定</h1>
+<h1 id="settingsHeading" tabindex="0">設定</h1>
 <button class="circle" id="backToMainBtn" type="button" aria-label="返回"><span aria-hidden="true">←</span></button>
 </div>
 <p id="settingsStatus" class="srOnly" role="status" aria-live="polite"></p>
@@ -234,13 +234,14 @@ function render(focusKey){
   var pList=$('playlistList'),tList=$('trackList');
   pList.innerHTML='';tList.innerHTML='';
   if(!playlists.length){
-    var p=document.createElement('p');p.textContent='還沒有清單。';pList.appendChild(p);
+    var p=document.createElement('p');p.tabIndex=0;p.textContent='還沒有播放清單。按加入建立。';pList.appendChild(p);
   }
   playlists.forEach(function(pl){
     var row=document.createElement('div');row.className='row';
     var b=document.createElement('button');b.type='button';b.className='grow'+(pl.id===activeId?' current':'');
     b.dataset.focusKey='playlist:'+pl.id;
     b.textContent=pl.name+'，'+pl.tracks.length+'個檔案';
+    b.setAttribute('aria-label','播放清單，'+pl.name+'，'+pl.tracks.length+'個檔案'+(pl.id===activeId?'，目前清單':''));
     if(pl.id===activeId)b.setAttribute('aria-current','true');
     b.addEventListener('click',function(){selectPlaylist(pl.id);});
     var more=document.createElement('button');more.type='button';more.className='more';
@@ -264,14 +265,16 @@ function render(focusKey){
 
   var pl=active();
   $('tracksHeading').textContent=pl?pl.name:'';
+  $('tracksHeading').setAttribute('aria-label',pl?('播放清單，'+pl.name+'，共'+pl.tracks.length+'個檔案'):'播放清單');
   if(pl&&!pl.tracks.length){
-    var empty=document.createElement('p');empty.textContent='空清單。';tList.appendChild(empty);
+    var empty=document.createElement('p');empty.tabIndex=0;empty.textContent='這個播放清單是空的。按加入檔案。';tList.appendChild(empty);
   }
   tracks().forEach(function(t,i){
     var row=document.createElement('div');row.className='row';
     var b=document.createElement('button');b.type='button';b.className='grow'+(i===current?' current':'');
     b.dataset.focusKey='track:'+t.id;
     b.textContent=(i+1)+'. '+t.name;
+    b.setAttribute('aria-label','第'+(i+1)+'首，'+t.name+(i===current?'，目前選取':''));
     if(i===current)b.setAttribute('aria-current','true');
     b.addEventListener('click',function(){playIndex(i,true);});
     var more=document.createElement('button');more.type='button';more.className='more';
@@ -294,6 +297,7 @@ function render(focusKey){
   });
   var cur=tracks()[current];
   nowEl.textContent=cur?cur.name:'尚未選擇';
+  nowEl.setAttribute('aria-label','現在播放，'+(cur?cur.name:'尚未選擇'));
   applyView();
   if(focusKey){
     var el=document.querySelector('[data-focus-key="'+CSS.escape(focusKey)+'"]');
@@ -318,7 +322,7 @@ function stopAudio(){
   stopSpeech();textState=null;
   [audioEl,videoEl].forEach(function(m){m.pause();m.removeAttribute('src');m.dataset.trackId='';});
   videoEl.hidden=true;$('textView').hidden=true;$('textView').innerHTML='';
-  $('progress').value=0;updatePlayButton();
+  $('progress').value=0;$('progress').setAttribute('aria-valuetext','尚未播放');updatePlayButton();
 }
 function deletePlaylist(id){
   var pl=playlists.find(function(p){return p.id===id;});
@@ -633,8 +637,10 @@ function pauseText(){
   say('已暫停朗讀。');
 }
 function textProgress(){
-  if(textState&&textState.chunks.length)
+  if(textState&&textState.chunks.length){
     $('progress').value=Math.round(textState.index/textState.chunks.length*1000);
+    $('progress').setAttribute('aria-valuetext','第'+(textState.index+1)+'段，共'+textState.chunks.length+'段');
+  }
 }
 function speakChunk(){
   if(!textState)return;
@@ -724,7 +730,7 @@ async function startText(t,readyBlob,readySniffed){
   var box=$('textView');box.innerHTML='';
   text.replace(/\r/g,'').split(/\n+/).forEach(function(line){
     if(!line.trim())return;
-    var p=document.createElement('p');p.textContent=line.trim();box.appendChild(p);
+    var p=document.createElement('p');p.tabIndex=0;p.textContent=line.trim();box.appendChild(p);
   });
   box.hidden=false;
   var saved=parseInt(localStorage.getItem(posKey(t))||'0',10);
@@ -926,7 +932,7 @@ $('forwardBtn').addEventListener('click',function(){seekBy(seekSeconds);});
   });
   media.addEventListener('timeupdate',function(){
     if(media!==audio)return;
-    if(media.duration)$('progress').value=Math.round(media.currentTime/media.duration*1000);
+    if(media.duration){$('progress').value=Math.round(media.currentTime/media.duration*1000);$('progress').setAttribute('aria-valuetext','已播放'+fmt(media.currentTime)+'，共'+fmt(media.duration));}
     var t=tracks()[current];
     if(t&&!isTextTrack(t)&&Math.floor(media.currentTime)%5===0)localStorage.setItem(posKey(t),String(media.currentTime));
   });
@@ -985,7 +991,7 @@ function openAddNew(){
   wizardReturn='playlists';wizardSkipName=false;pendingName='';
   $('playlistNameInput').value='';
   showNamePanel();
-  $('playlistNameInput').focus();
+  $('nameHeading').focus();
   say('先寫播放清單名稱，再按選擇檔案。');
 }
 function openAddToCurrent(){
@@ -1142,7 +1148,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612162245';
+var APP_VERSION='202612162250';
 var swReg=null,checkingUpdate=false;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
