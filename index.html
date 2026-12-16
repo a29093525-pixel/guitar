@@ -51,11 +51,12 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 #textView{padding:8px 2px;font-size:20px}
 #textView p{margin:0 0 14px}
 #tracksHeading{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#backToPlaylistsBtn{flex:0 0 auto}
 #addTrackBtn{flex:0 0 auto}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612170710"></script>
+<script src="config.js?v=202612170729"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
@@ -106,9 +107,9 @@ a{color:#fff}
 
 <div id="tracksView" hidden>
 <div class="topRow">
+<button class="circle" id="backToPlaylistsBtn" type="button" aria-label="返回播放清單"><span aria-hidden="true">←</span></button>
 <h2 id="tracksHeading" tabindex="0"></h2>
 <button class="primary" id="addTrackBtn" type="button">＋ 加入檔案</button>
-<button class="circle" id="backToPlaylistsBtn" type="button" aria-label="返回播放清單"><span aria-hidden="true">←</span></button>
 </div>
 <div id="trackList"></div>
 </div>
@@ -317,6 +318,7 @@ function render(focusKey){
   var pl=active();
   $('tracksHeading').textContent=pl?pl.name:'';
   $('tracksHeading').setAttribute('aria-label',pl?('播放清單，'+pl.name+'，共'+pl.tracks.length+'個檔案'):'播放清單');
+  $('backToPlaylistsBtn').setAttribute('aria-label',pl?('返回播放清單，目前在'+pl.name+'，共'+pl.tracks.length+'個檔案'):'返回播放清單');
   if(pl&&!pl.tracks.length){
     var empty=document.createElement('p');empty.tabIndex=0;empty.textContent='這個播放清單是空的。按加入檔案。';tFrag.appendChild(empty);
   }
@@ -366,7 +368,7 @@ function selectPlaylist(id){
   }
   openMenu='';view='tracks';
   save();render();
-  $('tracksHeading').focus();
+  $('backToPlaylistsBtn').focus();
   var opened=active();
   say('已打開'+(opened?opened.name:'')+'，共'+(opened?opened.tracks.length:0)+'個檔案。');
 }
@@ -1272,7 +1274,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612170710';
+var APP_VERSION='202612170729';
 var swReg=null,checkingUpdate=false;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
