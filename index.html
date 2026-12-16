@@ -50,7 +50,7 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612162234"></script>
+<script src="config.js?v=202612162245"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
@@ -76,7 +76,7 @@ a{color:#fff}
 <video id="video" playsinline preload="metadata" hidden></video>
 <div id="textView" hidden></div>
 
-<input id="localFiles" type="file" accept="audio/*,video/*,text/plain,.txt,.md" multiple hidden>
+<input id="localFiles" type="file" multiple hidden aria-label="選擇檔案">
 
 <div id="addPanel" hidden>
 <h2 id="nameHeading" tabindex="-1">建立播放清單</h2>
@@ -163,7 +163,13 @@ async function cacheGet(id){
 async function cachePut(id,blob){
   try{
     var db=await idb();
-    db.transaction('files','readwrite').objectStore('files').put(blob,id);
+    await new Promise(function(res){
+      var tx=db.transaction('files','readwrite');
+      tx.objectStore('files').put(blob,id);
+      tx.oncomplete=function(){res();};
+      tx.onerror=function(){res();};
+      tx.onabort=function(){res();};
+    });
   }catch(e){}
 }
 async function cacheDelete(id){
@@ -361,12 +367,256 @@ function addToPlaylist(pl,newTracks){
   return added;
 }
 
+/*格式判斷開始*/
+var EXT_MIME={
+mp3:'audio/mpeg',mp2:'audio/mpeg',mpa:'audio/mpeg',m4a:'audio/mp4',m4b:'audio/mp4',m4p:'audio/mp4',mp4a:'audio/mp4',
+aac:'audio/aac',adts:'audio/aac',wav:'audio/wav',wave:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',aifc:'audio/aiff',
+caf:'audio/x-caf',amr:'audio/amr',awb:'audio/amr-wb',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/opus',spx:'audio/ogg',
+flac:'audio/flac',ape:'audio/x-ape',wma:'audio/x-ms-wma',mid:'audio/midi',midi:'audio/midi',kar:'audio/midi',
+ra:'audio/x-realaudio',ram:'audio/x-realaudio',au:'audio/basic',snd:'audio/basic',ac3:'audio/ac3',eac3:'audio/eac3',
+dts:'audio/vnd.dts',mka:'audio/x-matroska',weba:'audio/webm','3ga':'audio/3gpp',aa:'audio/audible',aax:'audio/audible',
+mp4:'video/mp4',m4v:'video/mp4',f4v:'video/mp4',mov:'video/quicktime',qt:'video/quicktime',webm:'video/webm',
+mkv:'video/x-matroska',avi:'video/x-msvideo',wmv:'video/x-ms-wmv',asf:'video/x-asf',flv:'video/x-flv',
+mpg:'video/mpeg',mpeg:'video/mpeg',mpe:'video/mpeg',ts:'video/mp2t',m2ts:'video/mp2t',mts:'video/mp2t',
+'3gp':'video/3gpp','3gpp':'video/3gpp','3g2':'video/3gpp2',ogv:'video/ogg',vob:'video/mpeg',divx:'video/x-msvideo',
+rm:'application/vnd.rn-realmedia',rmvb:'application/vnd.rn-realmedia',
+txt:'text/plain',text:'text/plain',log:'text/plain',md:'text/plain',markdown:'text/plain',csv:'text/plain',
+srt:'text/plain',vtt:'text/plain',rtf:'text/rtf',html:'text/html',htm:'text/html',xhtml:'text/html',
+epub:'application/epub+zip',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+};
+var TEXT_EXTS={txt:1,text:1,log:1,md:1,markdown:1,csv:1,srt:1,vtt:1,rtf:1,html:1,htm:1,xhtml:1,epub:1,docx:1};
+var REJECT_EXTS={jpg:1,jpeg:1,png:1,gif:1,webp:1,heic:1,heif:1,bmp:1,svg:1,ico:1,pdf:1,exe:1,dll:1,dmg:1,iso:1,apk:1};
+function extOf(name){
+  var m=/\.([a-z0-9]{1,10})$/i.exec(String(name||'').trim());
+  return m?m[1].toLowerCase():'';
+}
+function mimeForExt(ext){return EXT_MIME[ext]||'';}
+function normalizeMime(mime,name){
+  var ext=extOf(name);
+  var m=String(mime||'').toLowerCase().split(';')[0].trim();
+  var map={'audio/x-m4a':'audio/mp4','audio/m4a':'audio/mp4','audio/x-mp3':'audio/mpeg','audio/mp3':'audio/mpeg',
+  'audio/x-wav':'audio/wav','audio/wave':'audio/wav','audio/x-flac':'audio/flac','application/ogg':'audio/ogg',
+  'video/x-m4v':'video/mp4','audio/x-aac':'audio/aac','audio/x-aiff':'audio/aiff','video/x-quicktime':'video/quicktime'};
+  if(map[m])m=map[m];
+  if(!m||m==='application/octet-stream'||m==='binary/octet-stream'||m==='application/x-unknown')return mimeForExt(ext);
+  if((ext==='m4a'||ext==='m4b'||ext==='m4p')&&m==='video/mp4')return 'audio/mp4';
+  if((ext==='mp4'||ext==='m4v')&&m==='audio/x-m4a')return 'video/mp4';
+  return m;
+}
 function trackKind(t){
-  if(/^text\//.test(t.mime||'')||/\.(txt|md)$/i.test(t.name||''))return 'text';
-  if(/^video\//.test(t.mime||'')||/\.(mp4|mov|webm)$/i.test(t.name||''))return 'video';
+  var ext=extOf(t.name);
+  if(TEXT_EXTS[ext])return 'text';
+  var m=normalizeMime(t.mime,t.name);
+  if(/^text\//.test(m)||m==='application/epub+zip')return 'text';
   return 'audio';
 }
 function isTextTrack(t){return !!t&&trackKind(t)==='text';}
+function playableNameMime(name,mime){
+  var ext=extOf(name),m=String(mime||'').toLowerCase();
+  if(REJECT_EXTS[ext])return false;
+  if(/^image\//.test(m)||m==='application/pdf')return false;
+  if(/^application\/vnd\.google-apps\./.test(m))return false;
+  return true;
+}
+function asciiAt(b,off,len){
+  var out='';
+  for(var i=0;i<len&&off+i<b.length;i++)out+=String.fromCharCode(b[off+i]);
+  return out;
+}
+function sniffBytes(b){
+  if(!b||b.length<4)return '';
+  if(b.length>=12&&asciiAt(b,4,4)==='ftyp'){
+    var brand=asciiAt(b,8,4);
+    if(/^M4[ABP]/.test(brand))return 'audio/mp4';
+    if(brand==='M4V '||brand==='MP4V')return 'video/mp4';
+    if(brand==='qt  ')return 'video/quicktime';
+    if(/^3g/.test(brand))return 'audio/3gpp';
+    return 'audio/mp4';
+  }
+  if(asciiAt(b,0,3)==='ID3'||(b[0]===0xff&&(b[1]&0xe0)===0xe0&&(b[1]&0x06)!==0))return 'audio/mpeg';
+  if(b[0]===0xff&&(b[1]===0xf1||b[1]===0xf9))return 'audio/aac';
+  if(asciiAt(b,0,4)==='OggS')return 'audio/ogg';
+  if(asciiAt(b,0,4)==='fLaC')return 'audio/flac';
+  if(asciiAt(b,0,4)==='RIFF'&&asciiAt(b,8,4)==='WAVE')return 'audio/wav';
+  if(asciiAt(b,0,4)==='RIFF'&&asciiAt(b,8,4)==='AVI ')return 'video/x-msvideo';
+  if(b[0]===0x1a&&b[1]===0x45&&b[2]===0xdf&&b[3]===0xa3)return 'video/webm';
+  if(asciiAt(b,0,4)==='FORM'&&(asciiAt(b,8,4)==='AIFF'||asciiAt(b,8,4)==='AIFC'))return 'audio/aiff';
+  if(asciiAt(b,0,4)==='caff')return 'audio/x-caf';
+  if(asciiAt(b,0,5)==='#!AMR')return 'audio/amr';
+  if(asciiAt(b,0,3)==='FLV')return 'video/x-flv';
+  if(b[0]===0x30&&b[1]===0x26&&b[2]===0xb2&&b[3]===0x75)return 'audio/x-ms-wma';
+  if(b[0]===0x50&&b[1]===0x4b&&b[2]===0x03&&b[3]===0x04)return 'application/epub+zip';
+  if(asciiAt(b,0,5)==='{\\rtf')return 'text/rtf';
+  if(b.length>376&&b[0]===0x47&&b[188]===0x47&&b[376]===0x47)return 'video/mp2t';
+  if(b[0]===0x00&&b[1]===0x00&&b[2]===0x01&&(b[3]===0xba||b[3]===0xb3))return 'video/mpeg';
+  var zeros=0,printable=0,n=Math.min(b.length,256);
+  for(var i=0;i<n;i++){
+    if(b[i]===0)zeros++;
+    if(b[i]===9||b[i]===10||b[i]===13||b[i]>=32)printable++;
+  }
+  if((b[0]===0xef&&b[1]===0xbb&&b[2]===0xbf)||(zeros===0&&printable/n>0.92))return 'text/plain';
+  return '';
+}
+async function sniffBlob(blob){
+  try{
+    var buf=await blob.slice(0,512).arrayBuffer();
+    return sniffBytes(new Uint8Array(buf));
+  }catch(e){return '';}
+}
+function mimeCandidates(t,sniffed,blobType){
+  var out=[],seen={};
+  function push(m,raw){
+    m=raw?String(m||'').toLowerCase():normalizeMime(m,t.name);
+    if(!m||seen[m])return;
+    if(/^text\//.test(m)||/^image\//.test(m)||m==='application/epub+zip'||m==='application/pdf')return;
+    seen[m]=1;out.push(m);
+  }
+  push(sniffed);push(t.mime);push(mimeForExt(extOf(t.name)));push(blobType);
+  var joined=out.join(' ');
+  if(/mp4|quicktime|3gpp/.test(joined)){push('audio/mp4',true);push('video/mp4',true);push('video/quicktime',true);push('audio/3gpp',true);}
+  if(/ogg|opus/.test(joined)){push('audio/ogg',true);push('audio/opus',true);}
+  if(/webm|matroska/.test(joined)){push('video/webm',true);push('audio/webm',true);push('video/x-matroska',true);}
+  if(/wav/.test(joined))push('audio/wav');
+  if(/mpeg/.test(joined)&&!/video/.test(joined))push('audio/mpeg');
+  if(/aac/.test(joined)){push('audio/aac');push('audio/mp4');}
+  if(/wma|wmv|asf/.test(joined)){push('audio/x-ms-wma');push('video/x-ms-wmv');}
+  if(!out.length){push('audio/mpeg');push('audio/mp4');}
+  return out.slice(0,4);
+}
+function decodeEntities(text){
+  return String(text||'')
+    .replace(/&nbsp;/gi,' ').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>')
+    .replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
+    .replace(/&#(\d+);/g,function(m,n){return String.fromCharCode(parseInt(n,10));})
+    .replace(/&#x([0-9a-f]+);/gi,function(m,n){return String.fromCharCode(parseInt(n,16));})
+    .replace(/&amp;/gi,'&');
+}
+function stripHtml(html){
+  var text=String(html||'')
+    .replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ')
+    .replace(/<\/(p|div|h[1-6]|li|tr|section|article|chapter)>/gi,'\n')
+    .replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,' ');
+  return decodeEntities(text).replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();
+}
+function decodeTextBytes(buf){
+  var b=new Uint8Array(buf);
+  if(b.length>=2&&b[0]===0xff&&b[1]===0xfe)return new TextDecoder('utf-16le').decode(buf);
+  if(b.length>=2&&b[0]===0xfe&&b[1]===0xff)return new TextDecoder('utf-16be').decode(buf);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){}
+  var labels=['big5','gb18030','shift_jis'],best='',bestBad=1e18;
+  labels.forEach(function(label){
+    try{
+      var text=new TextDecoder(label).decode(buf);
+      var bad=(text.match(/�/g)||[]).length;
+      if(bad<bestBad){bestBad=bad;best=text;}
+    }catch(err){}
+  });
+  return best||new TextDecoder('utf-8').decode(buf);
+}
+function zipEntries(buf){
+  var view=new DataView(buf),entries={},eocd=-1;
+  for(var i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65557);i--){
+    if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}
+  }
+  if(eocd<0)return entries;
+  var count=view.getUint16(eocd+10,true),off=view.getUint32(eocd+16,true);
+  for(var k=0;k<count&&off+46<=buf.byteLength;k++){
+    if(view.getUint32(off,true)!==0x02014b50)break;
+    var method=view.getUint16(off+10,true);
+    var compSize=view.getUint32(off+20,true);
+    var nameLen=view.getUint16(off+28,true);
+    var extraLen=view.getUint16(off+30,true);
+    var commentLen=view.getUint16(off+32,true);
+    var localOff=view.getUint32(off+42,true);
+    var nameBytes=new Uint8Array(buf,off+46,nameLen);
+    var name=new TextDecoder('utf-8').decode(nameBytes);
+    entries[name]={method:method,compSize:compSize,localOff:localOff};
+    off+=46+nameLen+extraLen+commentLen;
+  }
+  return entries;
+}
+async function zipEntryText(buf,entry){
+  var view=new DataView(buf),off=entry.localOff;
+  if(view.getUint32(off,true)!==0x04034b50)throw new Error('zip');
+  var nameLen=view.getUint16(off+26,true),extraLen=view.getUint16(off+28,true);
+  var start=off+30+nameLen+extraLen;
+  var data=new Blob([buf.slice(start,start+entry.compSize)]);
+  if(entry.method===0)return decodeTextBytes(await data.arrayBuffer());
+  if(entry.method!==8||typeof DecompressionStream==='undefined')throw new Error('zip-method');
+  var stream=new Response(data).body.pipeThrough(new DecompressionStream('deflate-raw'));
+  return await new Response(stream).text();
+}
+function resolveZipPath(base,href){
+  href=decodeURIComponent(String(href||'').split('#')[0]);
+  var parts=(base?base.split('/').slice(0,-1):[]).concat(href.split('/'));
+  var out=[];
+  parts.forEach(function(part){
+    if(!part||part==='.')return;
+    if(part==='..')out.pop();else out.push(part);
+  });
+  return out.join('/');
+}
+async function extractZipText(blob){
+  var buf=await blob.arrayBuffer(),entries=zipEntries(buf),names=Object.keys(entries);
+  if(!names.length)throw new Error('zip-empty');
+  if(entries['word/document.xml']){
+    return stripHtml(await zipEntryText(buf,entries['word/document.xml']));
+  }
+  var opfPath='';
+  if(entries['META-INF/container.xml']){
+    var container=await zipEntryText(buf,entries['META-INF/container.xml']);
+    var m=/full-path=["']([^"']+)["']/i.exec(container);
+    if(m)opfPath=m[1];
+  }
+  if(!opfPath)opfPath=names.find(function(n){return /\.opf$/i.test(n);})||'';
+  if(opfPath&&entries[opfPath]){
+    var opf=await zipEntryText(buf,entries[opfPath]);
+    var manifest={};
+    var itemRe=/<item\b[^>]*>/gi,item;
+    while((item=itemRe.exec(opf))){
+      var id=/\bid=["']([^"']+)["']/i.exec(item[0]);
+      var href=/\bhref=["']([^"']+)["']/i.exec(item[0]);
+      if(id&&href)manifest[id[1]]=resolveZipPath(opfPath,href[1]);
+    }
+    var spine=[],refRe=/<itemref\b[^>]*>/gi,ref;
+    while((ref=refRe.exec(opf))){
+      var idref=/\bidref=["']([^"']+)["']/i.exec(ref[0]);
+      if(idref&&manifest[idref[1]])spine.push(manifest[idref[1]]);
+    }
+    var texts=[];
+    for(var i=0;i<spine.length;i++){
+      if(entries[spine[i]]){
+        try{texts.push(stripHtml(await zipEntryText(buf,entries[spine[i]])));}catch(e){}
+      }
+    }
+    if(texts.join('').trim())return texts.join('\n');
+  }
+  var docs=names.filter(function(n){return /\.(xhtml|html|htm)$/i.test(n);}).sort();
+  var all=[];
+  for(var j=0;j<docs.length;j++){
+    try{all.push(stripHtml(await zipEntryText(buf,entries[docs[j]])));}catch(e){}
+  }
+  return all.join('\n');
+}
+async function blobToText(t,blob,sniffed){
+  var ext=extOf(t.name);
+  if(ext==='epub'||ext==='docx'||sniffed==='application/epub+zip')return extractZipText(blob);
+  var text=decodeTextBytes(await blob.arrayBuffer());
+  if(ext==='html'||ext==='htm'||ext==='xhtml'||/<html[\s>]/i.test(text.slice(0,500)))return stripHtml(text);
+  if(ext==='rtf'||sniffed==='text/rtf'){
+    return text.replace(/\{\\(?:fonttbl|colortbl|stylesheet|info)[\s\S]*?\}/g,' ')
+      .replace(/\\par[d]?\b/g,'\n').replace(/\\'[0-9a-f]{2}/gi,' ')
+      .replace(/\\[a-z]+-?\d* ?/gi,' ').replace(/[{}]/g,' ');
+  }
+  if(ext==='srt'||ext==='vtt'){
+    return text.replace(/^WEBVTT.*$/m,'')
+      .replace(/^\d+\s*$/gm,'')
+      .replace(/^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->.*$/gm,'')
+      .replace(/^\d{2}:\d{2}[,.]\d{3}\s*-->.*$/gm,'');
+  }
+  return text;
+}
+/*格式判斷結束*/
 function stopSpeech(){
   speechGen++;
   if(textState){
@@ -454,18 +704,21 @@ async function getTrackBlob(t){
   if(r.status===401){accessToken='';sessionStorage.removeItem('cloudPlayerToken');updateLoginButton();throw new Error('need-login');}
   if(!r.ok)throw new Error('drive-'+r.status);
   var blob=await r.blob();
-  cachePut(t.id,blob);
+  var sniffed=await sniffBlob(blob);
+  var fixedType=sniffed||normalizeMime(t.mime||blob.type,t.name);
+  if(fixedType&&fixedType!==blob.type)blob=new Blob([blob],{type:fixedType});
+  await cachePut(t.id,blob);
   return blob;
 }
-async function startText(t){
+async function startText(t,readyBlob,readySniffed){
   if(textState&&textState.trackId===t.id&&textState.chunks.length){
     $('textView').hidden=false;
     say('正在朗讀：'+t.name);
     speakChunk();return;
   }
   say('正在載入：'+t.name);
-  var blob=await getTrackBlob(t);
-  var text=await blob.text();
+  var blob=readyBlob||await getTrackBlob(t);
+  var text=await blobToText(t,blob,readySniffed||await sniffBlob(blob));
   var chunks=splitText(text);
   if(!chunks.length){say('這個文字檔是空的。');return;}
   var box=$('textView');box.innerHTML='';
@@ -485,7 +738,9 @@ function togglePlay(){
   if(textState&&textState.speaking){pauseText();return;}
   if(isTextTrack(t)){playIndex(current);return;}
   if(!audio.paused){audio.pause();say('已暫停。');}
-  else if(audio.src&&audio.dataset.trackId){audio.play();say('播放。');}
+  else if(audio.src&&audio.dataset.trackId&&audio.readyState>0){
+    audio.play().then(function(){say('播放。');}).catch(function(){playIndex(current<0?0:current);});
+  }
   else playIndex(current<0?0:current);
 }
 
@@ -503,6 +758,53 @@ function setMediaSession(t){
   }catch(e){}
 }
 async function driveBlobUrl(t){return URL.createObjectURL(await getTrackBlob(t));}
+function tryPlayMedia(media,blob,type,t,saved){
+  return new Promise(function(resolve,reject){
+    var url=URL.createObjectURL(type?new Blob([blob],{type:type}):blob);
+    var oldUrl=media.dataset.url||'';
+    var done=false;
+    function cleanup(){
+      media.removeEventListener('error',onError);
+      media.removeEventListener('loadedmetadata',onMeta);
+      clearTimeout(timer);
+    }
+    function finish(err){
+      if(done)return;done=true;cleanup();
+      if(err){
+        media.pause();media.removeAttribute('src');media.dataset.trackId='';
+        URL.revokeObjectURL(url);
+        reject(err);
+      }else{
+        if(oldUrl&&oldUrl!==url)URL.revokeObjectURL(oldUrl);
+        media.dataset.url=url;
+        resolve();
+      }
+    }
+    function onError(){finish(new Error('media-error'));}
+    function onMeta(){
+      if(saved>3&&isFinite(media.duration)&&saved<media.duration-3){
+        try{media.currentTime=saved;}catch(e){}
+      }
+    }
+    var timer=setTimeout(function(){finish(new Error('media-timeout'));},20000);
+    media.addEventListener('error',onError);
+    media.addEventListener('loadedmetadata',onMeta);
+    media.pause();
+    media.src=url;
+    media.dataset.trackId=t.id;
+    var playPromise;
+    try{playPromise=media.play();}catch(e){finish(e);return;}
+    if(playPromise&&playPromise.then){
+      playPromise.then(function(){finish(null);}).catch(function(e){
+        if(e&&e.name==='NotAllowedError'){
+          if(done)return;done=true;cleanup();
+          media.dataset.url=url;
+          reject(new Error('need-tap'));
+        }else finish(e||new Error('media-error'));
+      });
+    }else finish(null);
+  });
+}
 async function playIndex(i,focusTrack){
   var pl=active();
   if(!pl||i<0||i>=pl.tracks.length){say('播放清單是空的，先按加入。');return;}
@@ -512,36 +814,47 @@ async function playIndex(i,focusTrack){
   if(textState&&textState.trackId!==t.id){stopSpeech();textState=null;}
   if(kind!=='text')$('textView').hidden=true;
   try{
-    if(kind==='text'){
+    loadingId=t.id;
+    var blob;
+    try{blob=await getTrackBlob(t);}
+    catch(e){
+      if(e.message==='need-local'){say('這個檔案不在手機裡了，請重新加入它。');return;}
+      if(e.message==='need-login'){say('請先到設定登入雲端。');return;}
+      throw e;
+    }
+    var sniffed=await sniffBlob(blob);
+    var ext=extOf(t.name);
+    var sniffText=sniffed==='text/plain'||sniffed==='text/rtf'||sniffed==='application/epub+zip';
+    if(kind==='text'||(sniffText&&(!ext||normalizeMime(t.mime,t.name)===''||ext==='zip'))){
       [audioEl,videoEl].forEach(function(m){m.pause();});
       videoEl.hidden=true;
-      loadingId=t.id;
-      await startText(t);
+      await startText(t,blob,sniffed);
       return;
     }
-    var target=kind==='video'?videoEl:audioEl;
-    if(audio!==target){audio.pause();}
-    audio=target;
-    videoEl.hidden=kind!=='video';
-    if(audio.dataset.trackId!==t.id){
-      loadingId=t.id;
-      var blob;
-      try{blob=await getTrackBlob(t);}
-      catch(e){
-        if(e.message==='need-local'){say('這個檔案不在手機裡了，請重新加入它。');return;}
-        if(e.message==='need-login'){say('請先到設定登入雲端。');return;}
-        throw e;
+    $('textView').hidden=true;
+    var saved=parseFloat(localStorage.getItem(posKey(t))||'0');
+    var candidates=mimeCandidates(t,sniffed,blob.type);
+    var attempts=[];
+    candidates.slice(0,3).forEach(function(type){attempts.push([audioEl,type]);});
+    candidates.slice(0,3).forEach(function(type){attempts.push([videoEl,type]);});
+    var played=false,needTap=false;
+    for(var a=0;a<attempts.length&&!played;a++){
+      try{
+        await tryPlayMedia(attempts[a][0],blob,attempts[a][1],t,saved);
+        audio=attempts[a][0];
+        videoEl.hidden=audio!==videoEl;
+        played=true;
+      }catch(e){
+        if(e&&e.message==='need-tap'){audio=attempts[a][0];needTap=true;break;}
       }
-      audio.src=URL.createObjectURL(blob);audio.dataset.trackId=t.id;
-      var saved=parseFloat(localStorage.getItem(posKey(t))||'0');
-      var media=audio;
-      media.addEventListener('loadedmetadata',function once(){
-        media.removeEventListener('loadedmetadata',once);
-        if(saved>3&&saved<(media.duration||0)-3)media.currentTime=saved;
-      });
     }
-    await audio.play();
-    say('正在播放：'+t.name);
+    if(played)say('正在播放：'+t.name);
+    else if(needTap)say('檔案載入好了，再按一次播放鍵。');
+    else{
+      [audioEl,videoEl].forEach(function(m){m.pause();m.removeAttribute('src');m.dataset.trackId='';});
+      videoEl.hidden=true;
+      say('這個檔案手機播不動：'+t.name+'。可能是手機不支援的格式，換成 mp3 或 m4a 再加入就可以播。');
+    }
   }catch(e){
     say(e.message==='need-login'?'請到設定登入雲端。':'播放失敗，請再試一次。');
   }finally{loadingId='';updatePlayButton();}
@@ -704,41 +1017,47 @@ $('playlistNameInput').addEventListener('keydown',function(e){
   if(e.key==='Enter'){e.preventDefault();$('pickFilesBtn').click();}
 });
 $('nameCancelBtn').addEventListener('click',function(){closeAdd('addBtn');say('已取消。');});
-function playableFile(f){
-  return /^audio\//.test(f.type||'')||/^video\//.test(f.type||'')||/^text\//.test(f.type||'')
-    ||/\.(mp3|m4a|aac|wav|ogg|flac|mp4|mov|webm|txt|md)$/i.test(f.name||'');
-}
-function commitItems(items){
-  if(!items.length){say('沒有選到可以播的檔案。');return;}
+function playableFile(f){return playableNameMime(f.name,f.type);}
+async function commitItems(items,skipped){
+  if(!items.length){say('沒有選到可以播的檔案。照片和 pdf 不能播，其他音檔、影片和文字都可以。');return;}
   var name=pendingName;
   var pl=playlists.find(function(p){return p.name===name;});
   if(!pl){
     pl={id:newId('list'),name:name,tracks:[],lastTrackId:''};
     playlists.push(pl);
   }
-  items.forEach(function(item){
+  say('正在加入'+items.length+'個檔案。');
+  for(var i=0;i<items.length;i++){
+    var item=items[i];
     if(item.file){
       if(localUrls[item.track.id])URL.revokeObjectURL(localUrls[item.track.id]);
       localUrls[item.track.id]=URL.createObjectURL(item.file);
-      cachePut(item.track.id,item.file);
+      await cachePut(item.track.id,item.file);
     }
-  });
+  }
   panelOpen=false;
-  addToPlaylist(pl,items.map(function(item){return item.track;}));
+  var added=addToPlaylist(pl,items.map(function(item){return item.track;}));
+  if(skipped)say('已加入'+added+'個檔案。有'+skipped+'個是照片或 pdf，不能播，沒有加入。');
   $('tracksHeading').focus();
 }
-function handleLocalFiles(input){
-  var files=Array.from(input.files||[]).filter(playableFile);
+async function handleLocalFiles(input){
+  var all=Array.from(input.files||[]);
+  var files=all.filter(playableFile);
+  var skipped=all.length-files.length;
   input.value='';
-  if(!files.length){say('沒有選到可以播的檔案。');return;}
+  if(!files.length){say('沒有選到可以播的檔案。照片和 pdf 不能播，其他音檔、影片和文字都可以。');return;}
   files.sort(function(a,b){return a.name.localeCompare(b.name,'zh-Hant',{numeric:true});});
   var seen={},items=[];
-  files.forEach(function(f){
+  for(var i=0;i<files.length;i++){
+    var f=files[i];
     var id='local:'+f.name+':'+f.size+':'+f.lastModified;
-    if(seen[id])return;seen[id]=true;
-    items.push({track:{id:id,name:f.name,source:'local',mime:f.type},file:f});
-  });
-  commitItems(items);
+    if(seen[id])continue;seen[id]=true;
+    var sniffed=await sniffBlob(f);
+    var mime=sniffed||normalizeMime(f.type,f.name);
+    var stored=(mime&&mime!==f.type)?new Blob([f],{type:mime}):f;
+    items.push({track:{id:id,name:f.name,source:'local',mime:mime},file:stored});
+  }
+  await commitItems(items,skipped);
 }
 $('localFiles').addEventListener('change',function(){handleLocalFiles(this);});
 
@@ -780,7 +1099,6 @@ function openPicker(){
   initGoogle();
   if(!pickerReady||!accessToken){say('雲端選檔還沒準備好，請稍等再按加入。');return;}
   var view=new google.picker.DocsView(google.picker.ViewId.DOCS);
-  view.setMimeTypes('application/vnd.google-apps.folder,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg,audio/flac,video/mp4,video/quicktime,text/plain');
   view.setIncludeFolders(true);
   view.setSelectFolderEnabled(true);
   var picker=new google.picker.PickerBuilder()
@@ -794,8 +1112,8 @@ function pickerCallback(data){
   var docs=data.docs||[];
   var folder=docs.find(function(d){return d.mimeType==='application/vnd.google-apps.folder';});
   if(folder){listFolder(folder);return;}
-  var items=docs.map(function(d){
-    return {track:{id:'drive:'+d.id,name:d.name,source:'drive',driveId:d.id,mime:d.mimeType||''}};
+  var items=docs.filter(function(d){return playableNameMime(d.name,d.mimeType);}).map(function(d){
+    return {track:{id:'drive:'+d.id,name:d.name,source:'drive',driveId:d.id,mime:normalizeMime(d.mimeType,d.name)}};
   });
   if(items.length)commitItems(items);
 }
@@ -810,10 +1128,9 @@ async function listFolder(folder){
     if(!r.ok)throw new Error('drive-'+r.status);
     var data=await r.json();
     var files=(data.files||[]).filter(function(f){
-      return /^audio\//.test(f.mimeType||'')||/^video\//.test(f.mimeType||'')||/^text\//.test(f.mimeType||'')
-        ||/\.(mp3|m4a|aac|wav|ogg|flac|mp4|mov|webm|txt|md)$/i.test(f.name||'');
+      return playableNameMime(f.name,f.mimeType);
     }).map(function(f){
-      return {track:{id:'drive:'+f.id,name:f.name,source:'drive',driveId:f.id,mime:f.mimeType||''}};
+      return {track:{id:'drive:'+f.id,name:f.name,source:'drive',driveId:f.id,mime:normalizeMime(f.mimeType,f.name)}};
     });
     if(!files.length){
       say('這個資料夾讀不到可以播的檔案，請直接選檔案加入。');
@@ -825,7 +1142,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612162234';
+var APP_VERSION='202612162245';
 var swReg=null,checkingUpdate=false;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
