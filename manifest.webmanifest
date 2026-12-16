@@ -1,0 +1,1 @@
+{"background_color": "#000000", "display": "standalone", "icons": [{"purpose": "any", "sizes": "any", "src": "icon.svg", "type": "image/svg+xml"}], "lang": "zh-Hant", "name": "雲端播放器", "scope": "./", "short_name": "雲端播放器", "start_url": "./", "theme_color": "#000000"}
