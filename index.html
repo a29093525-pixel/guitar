@@ -30,6 +30,12 @@ input[type="range"]{width:100%;height:48px;accent-color:#fff}
 #status{min-height:32px;margin:14px 0}
 #nowPlaying{font-size:23px;font-weight:700;margin:12px 0}
 .small{font-size:17px;color:#ddd}
+.playerBar{position:sticky;top:0;z-index:10;background:#000;padding:14px 0 10px;border-bottom:2px solid #fff}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.controls button{width:64px;height:64px;min-height:64px;margin:0;padding:0;border-radius:50%;text-align:center;font-size:24px;line-height:1;flex:0 0 auto}
+.controls button.seek{font-size:19px;font-weight:700}
+.controls button.mainPlay{width:82px;height:82px;min-height:82px;font-size:36px;background:#fff;color:#000;font-weight:700}
+@media(max-width:420px){.controls button{width:56px;height:56px;min-height:56px}.controls button.mainPlay{width:74px;height:74px;min-height:74px}}
 </style>
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -38,22 +44,29 @@ input[type="range"]{width:100%;height:48px;accent-color:#fff}
 <body>
 <main>
 <h1 tabindex="-1" id="title">雲端播放器</h1>
-<button class="primary" id="continueBtn" type="button">繼續播放</button>
+<div class="playerBar" role="group" aria-label="播放操作">
+<div class="controls">
+<button class="seek" id="backBtn" type="button" aria-label="倒退十五秒"><span aria-hidden="true">↺<span id="backSec">15</span></span></button>
+<button id="prevBtn" type="button" aria-label="上一首"><span aria-hidden="true">⏮</span></button>
+<button class="mainPlay" id="playPauseBtn" type="button" aria-label="播放"><span aria-hidden="true" id="playIcon">▶</span></button>
+<button id="nextBtn" type="button" aria-label="下一首"><span aria-hidden="true">⏭</span></button>
+<button class="seek" id="forwardBtn" type="button" aria-label="快進十五秒"><span aria-hidden="true">↻<span id="forwardSec">15</span></span></button>
+</div>
 <p id="nowPlaying">尚未選擇檔案</p>
 <p id="status" role="status" aria-live="polite">先登入自己的雲端，再手動選檔案。</p>
-
-<h2>播放控制</h2>
-<div class="row">
-<button id="prevBtn" type="button">上一首</button>
-<button id="nextBtn" type="button">下一首</button>
-<button id="backBtn" type="button">倒退十五秒</button>
-<button id="forwardBtn" type="button">快進十五秒</button>
-<button id="playBtn" type="button">播放</button>
-<button id="pauseBtn" type="button">暫停</button>
-</div>
 <label for="progress">播放進度</label>
 <input id="progress" type="range" min="0" max="1000" value="0" step="1">
 <p id="timeText">零分零秒，共零分零秒</p>
+</div>
+
+<h2>設定</h2>
+<label for="seekSeconds">倒退和快進秒數</label>
+<select id="seekSeconds">
+<option value="10">十秒</option>
+<option value="15" selected>十五秒</option>
+<option value="20">二十秒</option>
+<option value="30">三十秒</option>
+</select>
 <div class="row">
 <button id="shuffleBtn" type="button" aria-pressed="false">隨機播放，關閉</button>
 <button id="repeatBtn" type="button">重複播放，關閉</button>
@@ -99,7 +112,7 @@ var listEl=document.getElementById('trackList');
 var progress=document.getElementById('progress');
 var timeEl=document.getElementById('timeText');
 var tracks=[]; var current=-1; var accessToken=''; var tokenClient=null; var pickerReady=false;
-var localUrls={}; var shuffle=false; var repeatMode=0; var sleepTimer=null; var loadingId='';
+var localUrls={}; var seekSeconds=parseInt(localStorage.getItem('cloudPlayerSeekSeconds')||'15',10); if([10,15,20,30].indexOf(seekSeconds)<0)seekSeconds=15; var shuffle=false; var repeatMode=0; var sleepTimer=null; var loadingId='';
 try{tracks=JSON.parse(localStorage.getItem('cloudPlayerTracks')||'[]');}catch(e){tracks=[];}
 var savedName=localStorage.getItem('cloudPlayerPlaylistName')||'我的播放清單';
 document.getElementById('playlistName').value=savedName;
@@ -131,7 +144,6 @@ function render(){
     listEl.appendChild(b);
   });
   nowEl.textContent=current>=0&&tracks[current]?('現在選擇：'+tracks[current].name):'尚未選擇檔案';
-  document.getElementById('continueBtn').textContent=current>=0&&tracks[current]?('繼續播放：'+tracks[current].name):'繼續播放';
 }
 function addTracks(newTracks){
   var added=0;
@@ -150,8 +162,8 @@ function setMediaSession(t){
     navigator.mediaSession.setActionHandler('pause',function(){audio.pause();});
     navigator.mediaSession.setActionHandler('previoustrack',function(){step(-1);});
     navigator.mediaSession.setActionHandler('nexttrack',function(){step(1);});
-    navigator.mediaSession.setActionHandler('seekbackward',function(){audio.currentTime=Math.max(0,audio.currentTime-15);});
-    navigator.mediaSession.setActionHandler('seekforward',function(){audio.currentTime=Math.min(audio.duration||audio.currentTime+15,audio.currentTime+15);});
+    navigator.mediaSession.setActionHandler('seekbackward',function(){audio.currentTime=Math.max(0,audio.currentTime-seekSeconds);});
+    navigator.mediaSession.setActionHandler('seekforward',function(){audio.currentTime=Math.min(audio.duration||audio.currentTime+seekSeconds,audio.currentTime+seekSeconds);});
   }catch(e){}
 }
 async function driveUrl(t){
@@ -172,7 +184,7 @@ async function playIndex(i,announce){
       url=localUrls[t.id];
       if(!url){say('這個檔案需要重新選一次，才能繼續播放。');return;}
     }else{
-      if(!accessToken){say('請先按登入自己的雲端並選檔案。登入後再按繼續播放。');return;}
+      if(!accessToken){say('請先按登入自己的雲端並選檔案。登入後再按播放。');return;}
       loadingId=t.id;say('正在載入：'+t.name);
       url=await driveUrl(t);
     }
@@ -199,18 +211,37 @@ function step(dir){
   else next=(current+dir+tracks.length)%tracks.length;
   playIndex(next,true);
 }
-document.getElementById('continueBtn').addEventListener('click',function(){
-  if(current>=0&&audio.dataset.trackId===tracks[current].id&&audio.paused){audio.play();say('繼續播放。');}
+function secText(n){return ({10:'十',15:'十五',20:'二十',30:'三十'})[n]+'秒';}
+function updateSeekButtons(){
+  document.getElementById('backBtn').setAttribute('aria-label','倒退'+secText(seekSeconds));
+  document.getElementById('forwardBtn').setAttribute('aria-label','快進'+secText(seekSeconds));
+  document.getElementById('backSec').textContent=seekSeconds;
+  document.getElementById('forwardSec').textContent=seekSeconds;
+  document.getElementById('seekSeconds').value=String(seekSeconds);
+}
+function updatePlayButton(){
+  var playing=!audio.paused&&!audio.ended;
+  document.getElementById('playPauseBtn').setAttribute('aria-label',playing?'暫停':'播放');
+  document.getElementById('playIcon').textContent=playing?'⏸':'▶';
+}
+document.getElementById('playPauseBtn').addEventListener('click',function(){
+  if(!audio.paused){audio.pause();say('已暫停。');}
+  else if(audio.src){audio.play();say('播放。');}
   else playIndex(current<0?0:current,true);
 });
-document.getElementById('playBtn').addEventListener('click',function(){
-  if(audio.src){audio.play();say('播放。');}else playIndex(current<0?0:current,true);
-});
-document.getElementById('pauseBtn').addEventListener('click',function(){audio.pause();say('已暫停。');});
 document.getElementById('prevBtn').addEventListener('click',function(){step(-1);});
 document.getElementById('nextBtn').addEventListener('click',function(){step(1);});
-document.getElementById('backBtn').addEventListener('click',function(){audio.currentTime=Math.max(0,audio.currentTime-15);say('倒退十五秒。');});
-document.getElementById('forwardBtn').addEventListener('click',function(){audio.currentTime=Math.min(audio.duration||audio.currentTime+15,audio.currentTime+15);say('快進十五秒。');});
+document.getElementById('backBtn').addEventListener('click',function(){audio.currentTime=Math.max(0,audio.currentTime-seekSeconds);say('倒退'+secText(seekSeconds)+'。');});
+document.getElementById('forwardBtn').addEventListener('click',function(){audio.currentTime=Math.min(audio.duration||audio.currentTime+seekSeconds,audio.currentTime+seekSeconds);say('快進'+secText(seekSeconds)+'。');});
+document.getElementById('seekSeconds').addEventListener('change',function(){
+  seekSeconds=parseInt(this.value,10);
+  localStorage.setItem('cloudPlayerSeekSeconds',String(seekSeconds));
+  updateSeekButtons();say('倒退和快進改成'+secText(seekSeconds)+'。');
+});
+audio.addEventListener('play',updatePlayButton);
+audio.addEventListener('pause',updatePlayButton);
+audio.addEventListener('ended',updatePlayButton);
+updateSeekButtons();updatePlayButton();
 document.getElementById('shuffleBtn').addEventListener('click',function(){
   shuffle=!shuffle;this.setAttribute('aria-pressed',String(shuffle));
   this.textContent='隨機播放，'+(shuffle?'開啟':'關閉');say(this.textContent+'。');
@@ -316,7 +347,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw.js').catch(function(){});
 }
 render();
-if(tracks.length)say('清單還在。按繼續播放，就會接著上次的位置。');
+if(tracks.length)say('清單還在。按播放，就會接著上次的位置。');
 })();
 </script>
 </body>
