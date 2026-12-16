@@ -23,34 +23,35 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .topRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .circle{width:56px;height:56px;min-height:56px;padding:0;border:2px solid #fff;border-radius:50%;text-align:center;font-size:26px;line-height:1;flex:0 0 auto}
 .playerBar{position:sticky;top:0;z-index:10;background:#000;padding:4px 0 2px;border-bottom:2px solid #fff}
-#nowPlaying{font-size:22px;font-weight:700;margin:4px 0;overflow-wrap:anywhere;flex:1;min-width:0}
-.controls{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.controls button{width:58px;height:58px;min-height:58px;padding:0;border:2px solid #fff;border-radius:50%;text-align:center;font-size:24px;line-height:1;flex:0 0 auto}
+#nowPlaying{font-size:22px;font-weight:700;margin:4px 0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.controls button{width:52px;height:52px;min-height:52px;padding:0;border:2px solid #fff;border-radius:50%;text-align:center;font-size:22px;line-height:1;flex:0 0 auto;background:#000;color:#fff}
 .controls button.seek{font-size:17px;font-weight:700}
-.controls button.mode{font-size:22px;font-weight:700}
-.controls button.mainPlay{width:76px;height:76px;min-height:76px;font-size:34px;background:#fff;color:#000;font-weight:700}
-@media(max-width:420px){.controls button{width:48px;height:48px;min-height:48px;font-size:20px}.controls button.seek{font-size:15px}.controls button.mode{font-size:19px}.controls button.mainPlay{width:64px;height:64px;min-height:64px}}
+.controls button.mode{font-size:20px;font-weight:700}
+.controls button.sleep{font-size:15px;font-weight:700}
+.controls button.mainPlay{width:76px;height:76px;min-height:76px;font-size:34px;background:#222;color:#fff;font-weight:700;border-width:3px}
+@media(max-width:420px){.controls button{width:44px;height:44px;min-height:44px;font-size:18px}.controls button.seek{font-size:14px}.controls button.mode{font-size:17px}.controls button.sleep{font-size:13px}.controls button.mainPlay{width:58px;height:58px;min-height:58px}}
 
 label{display:block;margin:12px 0 4px;font-weight:700}
 input[type="text"],select{width:100%;min-height:56px;padding:10px 12px;border:2px solid #fff;border-radius:12px;background:#111;color:#fff}
 input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 .wide{display:block;width:100%}
-.primary{background:#fff;color:#000;font-weight:700;border-bottom-color:#fff}
+.primary{background:#222;color:#fff;font-weight:700;border:2px solid #fff}
 .row{display:flex;align-items:stretch;gap:4px}
-.row .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.row .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .more{width:56px;flex:0 0 auto;text-align:center;font-size:24px}
-.row .current{background:#fff;color:#000;font-weight:700}
-.deleteBtn{display:block;width:100%;background:#fff;color:#000;font-weight:700}
+.row .current{background:#2a2a2a;color:#fff;font-weight:700;box-shadow:inset 8px 0 0 #fff}
+.deleteBtn{display:block;width:100%;background:#222;color:#fff;font-weight:700;border:2px solid #fff}
 .small{font-size:17px;color:#ddd}
 #video{width:100%;max-height:42vh;background:#000;display:block}
 #textView{padding:8px 2px;font-size:20px}
 #textView p{margin:0 0 14px}
-#tracksHeading{flex:1;min-width:0;overflow-wrap:anywhere}
+#tracksHeading{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #addTrackBtn{flex:0 0 auto}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612162255"></script>
+<script src="config.js?v=202612162310"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
@@ -63,6 +64,7 @@ a{color:#fff}
 <button class="circle" id="settingsBtn" type="button" aria-label="設定"><span aria-hidden="true">⚙</span></button>
 </div>
 <div class="controls">
+<button class="sleep" id="sleepBtn" type="button" aria-label="睡眠定時，關閉。點一下換下一個"><span aria-hidden="true" id="sleepIcon">☾</span></button>
 <button class="mode" id="modeBtn" type="button" aria-label="播放模式，順序播放。點一下換下一個模式"><span aria-hidden="true" id="modeIcon">→</span></button>
 <button class="seek" id="backBtn" type="button" aria-label="倒退十五秒"><span aria-hidden="true">↺<span id="backSec">15</span></span></button>
 <button id="prevBtn" type="button" aria-label="上一首"><span aria-hidden="true">⏮</span></button>
@@ -695,6 +697,7 @@ function finishText(){
   if(t)localStorage.setItem(posKey(t),'0');
   if(textState){textState.index=0;textState.speaking=false;}
   $('progress').value=0;updatePlayButton();
+  if(sleepAfterTrack){stopForSleep();return;}
   if(playMode==='loopOne'){speakChunk();return;}
   if(playMode==='shuffle'||playMode==='loopAll'||current<tracks().length-1)step(1);
   else say('全部播放完了。');
@@ -926,6 +929,28 @@ function updatePlayButton(){
   $('playPauseBtn').setAttribute('aria-label',playing?'暫停':'播放');
   $('playIcon').textContent=playing?'⏸':'▶';
 }
+var sleepOptions=[0,30,45,60,90,'track'];
+var sleepChoice=0,sleepTimer=null,sleepAfterTrack=false;
+function sleepName(v){return v===0?'關閉':(v==='track'?'播完此音檔':v+'分鐘');}
+function updateSleepButton(){
+  $('sleepBtn').setAttribute('aria-label','睡眠定時，'+sleepName(sleepChoice)+'。點一下換下一個');
+  $('sleepIcon').textContent=sleepChoice===0?'☾':(sleepChoice==='track'?'☾終':'☾'+sleepChoice);
+}
+function stopForSleep(){
+  sleepChoice=0;sleepAfterTrack=false;
+  if(sleepTimer){clearTimeout(sleepTimer);sleepTimer=null;}
+  stopSpeech();
+  [audioEl,videoEl].forEach(function(m){try{m.pause();}catch(e){}});
+  updateSleepButton();updatePlayButton();
+  say('睡眠定時到了，已暫停。');
+}
+function setSleep(v){
+  sleepChoice=v;sleepAfterTrack=(v==='track');
+  if(sleepTimer){clearTimeout(sleepTimer);sleepTimer=null;}
+  if(typeof v==='number'&&v>0)sleepTimer=setTimeout(stopForSleep,v*60*1000);
+  updateSleepButton();
+  say(v===0?'睡眠定時關閉。':'睡眠定時，'+sleepName(v)+'後暫停。');
+}
 function updateModeButton(){
   $('modeBtn').setAttribute('aria-label','播放模式，'+modeNames[playMode]+'。點一下換下一個模式');
   $('modeIcon').textContent=modeIcons[playMode];
@@ -934,6 +959,9 @@ function updateLoginButton(){
   $('loginBtn').textContent=accessToken?'已登入雲端，點此登出':'登入雲端';
 }
 
+$('sleepBtn').addEventListener('click',function(){
+  setSleep(sleepOptions[(sleepOptions.indexOf(sleepChoice)+1)%sleepOptions.length]);
+});
 $('modeBtn').addEventListener('click',function(){
   var order=['order','loopAll','loopOne','shuffle'];
   playMode=order[(order.indexOf(playMode)+1)%order.length];
@@ -965,6 +993,7 @@ $('forwardBtn').addEventListener('click',function(){seekBy(seekSeconds);});
     updatePlayButton();
     var t=tracks()[current];
     if(t)localStorage.setItem(posKey(t),'0');
+    if(sleepAfterTrack){stopForSleep();return;}
     if(playMode==='loopOne'){media.currentTime=0;media.play();return;}
     if(playMode==='shuffle'||playMode==='loopAll'||current<tracks().length-1)step(1);
     else say('全部播放完了。');
@@ -1176,7 +1205,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612162255';
+var APP_VERSION='202612162310';
 var swReg=null,checkingUpdate=false;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
@@ -1208,7 +1237,7 @@ document.addEventListener('visibilitychange',function(){
 });
 window.addEventListener('focus',checkUpdate);
 checkUpdate();
-updateSeekButtons();updatePlayButton();updateModeButton();updateLoginButton();render();
+updateSeekButtons();updatePlayButton();updateModeButton();updateSleepButton();updateLoginButton();render();
 })();
 </script>
 </body>
