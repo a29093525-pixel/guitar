@@ -50,7 +50,7 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612162250"></script>
+<script src="config.js?v=202612162255"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
@@ -73,7 +73,7 @@ a{color:#fff}
 <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放進度" aria-valuetext="尚未播放">
 <p id="status" class="srOnly" role="status" aria-live="polite"></p>
 </div>
-<video id="video" playsinline preload="metadata" hidden aria-hidden="true" tabindex="-1"></video>
+<video id="video" playsinline preload="auto" hidden aria-hidden="true" tabindex="-1"></video>
 <div id="textView" hidden role="region" aria-label="文字內容"></div>
 
 <input id="localFiles" type="file" multiple hidden aria-label="選擇檔案">
@@ -123,7 +123,7 @@ a{color:#fff}
 <p class="small"><a href="privacy.html">隱私權說明</a></p>
 </section>
 
-<audio id="audio" preload="metadata"></audio>
+<audio id="audio" preload="auto"></audio>
 </main>
 <script>
 (function(){
@@ -140,6 +140,7 @@ try{
   if(savedToken&&savedToken.exp>Date.now())accessToken=savedToken.token;
 }catch(e){}
 var localUrls={};
+var localFiles={};
 var idbPromise=null;
 function idb(){
   if(!idbPromise)idbPromise=new Promise(function(res,rej){
@@ -171,6 +172,26 @@ async function cachePut(id,blob){
       tx.onabort=function(){res();};
     });
   }catch(e){}
+}
+async function cachePutMany(pairs){
+  if(!pairs.length)return;
+  try{
+    var db=await idb();
+    await new Promise(function(res){
+      var tx=db.transaction('files','readwrite');
+      var store=tx.objectStore('files');
+      pairs.forEach(function(pair){store.put(pair[1],pair[0]);});
+      tx.oncomplete=function(){res();};
+      tx.onerror=function(){res();};
+      tx.onabort=function(){res();};
+    });
+  }catch(e){}
+}
+function cacheInBackground(pairs){
+  if(!pairs.length)return;
+  var run=function(){cachePutMany(pairs);};
+  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:2000});
+  else setTimeout(run,50);
 }
 async function cacheDelete(id){
   try{
@@ -233,8 +254,9 @@ function applyView(){
 function render(focusKey){
   var pList=$('playlistList'),tList=$('trackList');
   pList.innerHTML='';tList.innerHTML='';
+  var pFrag=document.createDocumentFragment(),tFrag=document.createDocumentFragment();
   if(!playlists.length){
-    var p=document.createElement('p');p.tabIndex=0;p.textContent='還沒有播放清單。按加入建立。';pList.appendChild(p);
+    var p=document.createElement('p');p.tabIndex=0;p.textContent='還沒有播放清單。按加入建立。';pFrag.appendChild(p);
   }
   playlists.forEach(function(pl){
     var row=document.createElement('div');row.className='row';
@@ -253,13 +275,13 @@ function render(focusKey){
       openMenu=openMenu==='playlist:'+pl.id?'':'playlist:'+pl.id;
       render(openMenu?'delete-playlist:'+pl.id:'more-playlist:'+pl.id);
     });
-    row.appendChild(b);row.appendChild(more);pList.appendChild(row);
+    row.appendChild(b);row.appendChild(more);pFrag.appendChild(row);
     if(openMenu==='playlist:'+pl.id){
       var del=document.createElement('button');del.type='button';del.className='deleteBtn';
       del.dataset.focusKey='delete-playlist:'+pl.id;
       del.textContent='刪除播放清單，'+pl.name;
       del.addEventListener('click',function(){deletePlaylist(pl.id);});
-      pList.appendChild(del);
+      pFrag.appendChild(del);
     }
   });
 
@@ -267,7 +289,7 @@ function render(focusKey){
   $('tracksHeading').textContent=pl?pl.name:'';
   $('tracksHeading').setAttribute('aria-label',pl?('播放清單，'+pl.name+'，共'+pl.tracks.length+'個檔案'):'播放清單');
   if(pl&&!pl.tracks.length){
-    var empty=document.createElement('p');empty.tabIndex=0;empty.textContent='這個播放清單是空的。按加入檔案。';tList.appendChild(empty);
+    var empty=document.createElement('p');empty.tabIndex=0;empty.textContent='這個播放清單是空的。按加入檔案。';tFrag.appendChild(empty);
   }
   tracks().forEach(function(t,i){
     var row=document.createElement('div');row.className='row';
@@ -286,15 +308,16 @@ function render(focusKey){
       openMenu=openMenu==='track:'+t.id?'':'track:'+t.id;
       render(openMenu?'delete-track:'+t.id:'more-track:'+t.id);
     });
-    row.appendChild(b);row.appendChild(more);tList.appendChild(row);
+    row.appendChild(b);row.appendChild(more);tFrag.appendChild(row);
     if(openMenu==='track:'+t.id){
       var del=document.createElement('button');del.type='button';del.className='deleteBtn';
       del.dataset.focusKey='delete-track:'+t.id;
       del.textContent='刪除，'+t.name;
       del.addEventListener('click',function(){deleteTrack(i);});
-      tList.appendChild(del);
+      tFrag.appendChild(del);
     }
   });
+  pList.appendChild(pFrag);tList.appendChild(tFrag);
   var cur=tracks()[current];
   nowEl.textContent=cur?cur.name:'尚未選擇';
   nowEl.setAttribute('aria-label','現在播放，'+(cur?cur.name:'尚未選擇'));
@@ -328,7 +351,7 @@ function deletePlaylist(id){
   var pl=playlists.find(function(p){return p.id===id;});
   if(!pl)return;
   var wasActive=id===activeId;
-  pl.tracks.forEach(function(t){cacheDelete(t.id);});
+  pl.tracks.forEach(function(t){cacheDelete(t.id);delete localFiles[t.id];if(localUrls[t.id]){URL.revokeObjectURL(localUrls[t.id]);delete localUrls[t.id];}});
   playlists=playlists.filter(function(p){return p.id!==id;});
   openMenu='';
   if(wasActive){
@@ -345,7 +368,7 @@ function deletePlaylist(id){
 function deleteTrack(i){
   var pl=active();if(!pl||!pl.tracks[i])return;
   var t=pl.tracks[i],wasCurrent=i===current;
-  pl.tracks.splice(i,1);openMenu='';cacheDelete(t.id);
+  pl.tracks.splice(i,1);openMenu='';cacheDelete(t.id);delete localFiles[t.id];if(localUrls[t.id]){URL.revokeObjectURL(localUrls[t.id]);delete localUrls[t.id];}
   if(i<current)current--;
   if(wasCurrent)stopAudio();
   if(current>=pl.tracks.length)current=pl.tracks.length-1;
@@ -697,13 +720,10 @@ function splitText(text){
   return chunks;
 }
 async function getTrackBlob(t){
+  if(localFiles[t.id])return localFiles[t.id];
   var cached=await cacheGet(t.id);
-  if(cached)return cached;
-  if(t.source==='local'){
-    if(!localUrls[t.id])throw new Error('need-local');
-    var lr=await fetch(localUrls[t.id]);
-    return await lr.blob();
-  }
+  if(cached){localFiles[t.id]=cached;return cached;}
+  if(t.source==='local')throw new Error('need-local');
   if(!accessToken)throw new Error('need-login');
   var r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(t.driveId)+'?alt=media',
     {headers:{Authorization:'Bearer '+accessToken}});
@@ -713,7 +733,8 @@ async function getTrackBlob(t){
   var sniffed=await sniffBlob(blob);
   var fixedType=sniffed||normalizeMime(t.mime||blob.type,t.name);
   if(fixedType&&fixedType!==blob.type)blob=new Blob([blob],{type:fixedType});
-  await cachePut(t.id,blob);
+  localFiles[t.id]=blob;
+  cacheInBackground([[t.id,blob]]);
   return blob;
 }
 async function startText(t,readyBlob,readySniffed){
@@ -766,7 +787,8 @@ function setMediaSession(t){
 async function driveBlobUrl(t){return URL.createObjectURL(await getTrackBlob(t));}
 function tryPlayMedia(media,blob,type,t,saved){
   return new Promise(function(resolve,reject){
-    var url=URL.createObjectURL(type?new Blob([blob],{type:type}):blob);
+    var reuseUrl=(localUrls[t.id]&&(!type||blob.type===type))?localUrls[t.id]:'';
+    var url=reuseUrl||URL.createObjectURL((type&&blob.type!==type)?new Blob([blob],{type:type}):blob);
     var oldUrl=media.dataset.url||'';
     var done=false;
     function cleanup(){
@@ -778,10 +800,10 @@ function tryPlayMedia(media,blob,type,t,saved){
       if(done)return;done=true;cleanup();
       if(err){
         media.pause();media.removeAttribute('src');media.dataset.trackId='';
-        URL.revokeObjectURL(url);
+        if(url!==localUrls[t.id])URL.revokeObjectURL(url);
         reject(err);
       }else{
-        if(oldUrl&&oldUrl!==url)URL.revokeObjectURL(oldUrl);
+        if(oldUrl&&oldUrl!==url&&oldUrl!==localUrls[t.id])URL.revokeObjectURL(oldUrl);
         media.dataset.url=url;
         resolve();
       }
@@ -828,7 +850,8 @@ async function playIndex(i,focusTrack){
       if(e.message==='need-login'){say('請先到設定登入雲端。');return;}
       throw e;
     }
-    var sniffed=await sniffBlob(blob);
+    var knownMime=normalizeMime(t.mime,t.name);
+    var sniffed=(knownMime&&knownMime!=='application/octet-stream')?knownMime:await sniffBlob(blob);
     var ext=extOf(t.name);
     var sniffText=sniffed==='text/plain'||sniffed==='text/rtf'||sniffed==='application/epub+zip';
     if(kind==='text'||(sniffText&&(!ext||normalizeMime(t.mime,t.name)===''||ext==='zip'))){
@@ -934,7 +957,8 @@ $('forwardBtn').addEventListener('click',function(){seekBy(seekSeconds);});
     if(media!==audio)return;
     if(media.duration){$('progress').value=Math.round(media.currentTime/media.duration*1000);$('progress').setAttribute('aria-valuetext','已播放'+fmt(media.currentTime)+'，共'+fmt(media.duration));}
     var t=tracks()[current];
-    if(t&&!isTextTrack(t)&&Math.floor(media.currentTime)%5===0)localStorage.setItem(posKey(t),String(media.currentTime));
+    var sec=Math.floor(media.currentTime);
+    if(t&&!isTextTrack(t)&&sec%5===0&&media.dataset.savedSec!==String(sec)){media.dataset.savedSec=String(sec);localStorage.setItem(posKey(t),String(media.currentTime));}
   });
   media.addEventListener('ended',function(){
     if(media!==audio)return;
@@ -1032,19 +1056,20 @@ async function commitItems(items,skipped){
     pl={id:newId('list'),name:name,tracks:[],lastTrackId:''};
     playlists.push(pl);
   }
-  say('正在加入'+items.length+'個檔案。');
-  for(var i=0;i<items.length;i++){
-    var item=items[i];
+  var toCache=[];
+  items.forEach(function(item){
     if(item.file){
       if(localUrls[item.track.id])URL.revokeObjectURL(localUrls[item.track.id]);
+      localFiles[item.track.id]=item.file;
       localUrls[item.track.id]=URL.createObjectURL(item.file);
-      await cachePut(item.track.id,item.file);
+      toCache.push([item.track.id,item.file]);
     }
-  }
+  });
   panelOpen=false;
   var added=addToPlaylist(pl,items.map(function(item){return item.track;}));
   if(skipped)say('已加入'+added+'個檔案。有'+skipped+'個是照片或 pdf，不能播，沒有加入。');
   $('tracksHeading').focus();
+  cacheInBackground(toCache);
 }
 async function handleLocalFiles(input){
   var all=Array.from(input.files||[]);
@@ -1053,16 +1078,19 @@ async function handleLocalFiles(input){
   input.value='';
   if(!files.length){say('沒有選到可以播的檔案。照片和 pdf 不能播，其他音檔、影片和文字都可以。');return;}
   files.sort(function(a,b){return a.name.localeCompare(b.name,'zh-Hant',{numeric:true});});
-  var seen={},items=[];
-  for(var i=0;i<files.length;i++){
-    var f=files[i];
+  var seen={},unique=[];
+  files.forEach(function(f){
     var id='local:'+f.name+':'+f.size+':'+f.lastModified;
-    if(seen[id])continue;seen[id]=true;
-    var sniffed=await sniffBlob(f);
-    var mime=sniffed||normalizeMime(f.type,f.name);
-    var stored=(mime&&mime!==f.type)?new Blob([f],{type:mime}):f;
-    items.push({track:{id:id,name:f.name,source:'local',mime:mime},file:stored});
-  }
+    if(seen[id])return;seen[id]=true;
+    unique.push({f:f,id:id});
+  });
+  say('正在加入'+unique.length+'個檔案。');
+  var items=await Promise.all(unique.map(async function(u){
+    var sniffed=await sniffBlob(u.f);
+    var mime=sniffed||normalizeMime(u.f.type,u.f.name);
+    var stored=(mime&&mime!==u.f.type)?new Blob([u.f],{type:mime}):u.f;
+    return {track:{id:u.id,name:u.f.name,source:'local',mime:mime},file:stored};
+  }));
   await commitItems(items,skipped);
 }
 $('localFiles').addEventListener('change',function(){handleLocalFiles(this);});
@@ -1148,7 +1176,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612162250';
+var APP_VERSION='202612162255';
 var swReg=null,checkingUpdate=false;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
