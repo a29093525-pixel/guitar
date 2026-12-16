@@ -50,7 +50,7 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js"></script>
+<script src="config.js?v=202612162234"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
@@ -824,9 +824,39 @@ async function listFolder(folder){
     say('資料夾讀不到，請直接選檔案加入。');
   }
 }
-if('serviceWorker' in navigator&&location.protocol==='https:'){
-  navigator.serviceWorker.register('sw.js').catch(function(){});
+/* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
+var APP_VERSION='202612162234';
+var swReg=null,checkingUpdate=false;
+function isPlayingNow(){
+  return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
 }
+function checkUpdate(){
+  if(checkingUpdate||location.protocol!=='https:')return;
+  checkingUpdate=true;
+  if(swReg)swReg.update().catch(function(){});
+  fetch('version.txt?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){return r.ok?r.text():'';})
+    .then(function(text){
+      var latest=(text||'').trim();
+      if(!latest||latest===APP_VERSION)return;
+      if(sessionStorage.getItem('cloudPlayerUpdateTried')===latest)return;
+      if(isPlayingNow())return;
+      sessionStorage.setItem('cloudPlayerUpdateTried',latest);
+      location.replace(location.pathname+'?v='+encodeURIComponent(latest));
+    })
+    .catch(function(){})
+    .then(function(){checkingUpdate=false;});
+}
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'})
+    .then(function(reg){swReg=reg;reg.update().catch(function(){});})
+    .catch(function(){});
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='visible')checkUpdate();
+});
+window.addEventListener('focus',checkUpdate);
+checkUpdate();
 updateSeekButtons();updatePlayButton();updateModeButton();updateLoginButton();render();
 })();
 </script>
