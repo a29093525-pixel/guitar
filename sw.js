@@ -1,4 +1,4 @@
-var CACHE='cloud-player-202612171500';
+var CACHE='cloud-player-202612171530';
 self.addEventListener('install',function(event){self.skipWaiting();});
 self.addEventListener('activate',function(event){
   event.waitUntil(
