@@ -60,7 +60,7 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612171400"></script>
+<script src="config.js?v=202612171415"></script>
 </head>
 <body>
 <main>
@@ -72,7 +72,7 @@ a{color:#fff}
 </div>
 </div>
 <video id="video" playsinline preload="metadata" hidden aria-hidden="true" tabindex="-1"></video>
-<div id="textView" hidden role="region" aria-label="文字內容"></div>
+<div id="textView" hidden></div>
 
 <input id="localFiles" type="file" multiple hidden aria-label="選擇檔案">
 
@@ -100,8 +100,9 @@ a{color:#fff}
 </div>
 <div id="trackList"></div>
 </div>
-<div class="playerBar" role="group" aria-label="播放操作">
+<div class="playerBar">
 <div class="playerBarInner">
+<p id="status" class="srOnly" role="status" aria-live="polite"></p>
 <h1 id="nowPlaying" tabindex="0" aria-label="現在播放，尚未選擇">尚未選擇</h1>
 <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放進度" aria-valuetext="尚未播放">
 <div class="controls">
@@ -112,7 +113,6 @@ a{color:#fff}
 <button class="speed" id="speedBtn" type="button" role="slider" aria-label="播放速度" aria-valuemin="0.5" aria-valuemax="2" aria-valuenow="1" aria-valuetext="一倍"><span aria-hidden="true" id="speedIcon">1.0×</span></button>
 <button class="sleep" id="sleepBtn" type="button" aria-label="睡眠定時，關閉"><span aria-hidden="true" id="sleepIcon">☾</span></button>
 </div>
-<p id="status" class="srOnly" role="status" aria-live="polite"></p>
 </div>
 </div>
 </section>
@@ -152,7 +152,7 @@ a{color:#fff}
 <p>播放速度滑到它，往上滑加快零點一倍，往下滑減慢零點一倍，點兩下回到一倍。文件朗讀的速度也會跟著變。</p>
 <p>播放模式點一下換下一個，有順序播放、全部循環、單首循環、隨機播放。睡眠定時點一下換下一個，可以選三十分鐘、四十五分鐘、六十分鐘、九十分鐘，或播完這一首就停。</p>
 <p>播放進度可以滑動調整。文件朗讀時，進度是第幾段。</p>
-<p>返回按鈕在最左邊最上面。點進清單後，按返回回到播放清單，焦點回到剛才點的那個清單。</p>
+<p>返回按鈕在最左邊最上面。點進清單後，按返回回到播放清單，焦點回到剛才點的那個清單。旁白四指點螢幕最上方附近到第一個項目，點最下方附近到最後一個項目，最後一個是睡眠定時。電腦鍵盤按 Home 到第一個，按 End 到最後一個。</p>
 <p>登入雲端還沒開通，先用選擇檔案，選手機或電腦裡的檔案就可以播。選進來的檔案會存在手機裡，下次不用重新選。</p>
 </div>
 </section>
@@ -1236,6 +1236,33 @@ $('speedBtn').addEventListener('click',function(){setSpeed(1,true);});
     else say('全部播放完了。');
   });
 });
+/* 第一項與最後一項找得到：旁白四指點最上方到第一項、點最下方到最後一項，
+   頁面不把項目包進群組，播報區也不放在最後。電腦鍵盤 Home、End 同樣到首尾。 */
+function visibleFocusables(){
+  var els=document.querySelectorAll('button:not([disabled]),input:not([disabled]),select,[tabindex="0"]');
+  var out=[];
+  els.forEach(function(el){
+    if(el.closest('[hidden]'))return;
+    if(el.closest('[aria-hidden="true"]'))return;
+    if(el.type==='hidden')return;
+    var r=el.getBoundingClientRect();
+    if(r.width===0&&r.height===0)return;
+    var cs=getComputedStyle(el);
+    if(cs.display==='none'||cs.visibility==='hidden')return;
+    out.push(el);
+  });
+  return out;
+}
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Home'&&e.key!=='End')return;
+  var target=e.target;
+  if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='SELECT'||target.isContentEditable))return;
+  if(target&&target.getAttribute&&target.getAttribute('role')==='slider')return;
+  var list=visibleFocusables();
+  if(!list.length)return;
+  e.preventDefault();
+  (e.key==='Home'?list[0]:list[list.length-1]).focus();
+});
 $('progress').addEventListener('change',function(){
   var cur=tracks()[current];
   if(isTextTrack(cur)&&textState&&textState.chunks.length){
@@ -1468,7 +1495,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612171400';
+var APP_VERSION='202612171415';
 var swReg=null,checkingUpdate=false,lastUpdateCheck=0;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
