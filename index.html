@@ -18,7 +18,7 @@ main{max-width:760px;margin:0 auto;padding:8px 12px 235px}
 h1{font-size:26px;margin:4px 0}
 h2{font-size:22px;margin:14px 0 6px}
 button,input,select{font:inherit}
-button{min-height:52px;padding:10px 12px;border:0;border-bottom:2px solid #444;background:#000;color:#fff;text-align:left;cursor:pointer}
+button{min-height:52px;padding:10px 12px;border:0;border-bottom:2px solid #444;background:#000;color:#fff;text-align:left;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:4px solid #fff;outline-offset:3px}
 .topRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #settingsBtn{margin-left:auto;flex:0 0 auto}
@@ -60,7 +60,7 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612171200"></script>
+<script src="config.js?v=202612171400"></script>
 </head>
 <body>
 <main>
@@ -271,8 +271,19 @@ function tracks(){var p=active();return p?p.tracks:[];}
   if(current<0)current=0;
 })();
 
-function say(msg){var el=$('settingsView').hidden?statusEl:$('settingsStatus');el.textContent='';el.textContent=msg;}
-function saveSettings(){
+function scheduleIdle(fn){
+  if(window.requestIdleCallback)requestIdleCallback(fn,{timeout:2000});
+  else setTimeout(fn,60);
+}
+var sayTimer=null;
+function say(msg){
+  var el=$('settingsView').hidden?statusEl:$('settingsStatus');
+  if(sayTimer)clearTimeout(sayTimer);
+  el.textContent='';
+  sayTimer=setTimeout(function(){sayTimer=null;el.textContent=msg;},40);
+}
+var saveSettingsTimer=null;
+function saveSettingsNow(){
   localStorage.setItem('cloudPlayerActivePlaylist',activeId);
   localStorage.setItem('cloudPlayerSeekSeconds',String(seekSeconds));
   localStorage.setItem('cloudPlayerLeftAction',leftAction);
@@ -282,6 +293,13 @@ function saveSettings(){
   localStorage.setItem('cloudPlayerShuffle',playMode==='shuffle'?'1':'0');
   localStorage.setItem('cloudPlayerRepeat',playMode==='loopAll'?'1':(playMode==='loopOne'?'2':'0'));
 }
+function saveSettings(){
+  if(saveSettingsTimer)clearTimeout(saveSettingsTimer);
+  saveSettingsTimer=setTimeout(function(){saveSettingsTimer=null;saveSettingsNow();},400);
+}
+window.addEventListener('pagehide',function(){
+  if(saveSettingsTimer){clearTimeout(saveSettingsTimer);saveSettingsTimer=null;saveSettingsNow();}
+});
 function save(){
   localStorage.setItem('cloudPlayerPlaylistsV2',JSON.stringify(playlists));
   saveSettings();
@@ -308,6 +326,7 @@ function applyView(){
 }
 function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 /* 只畫看得到的那一邊，清單和檔案不要兩邊一起重畫，旁白才不卡 */
+var lastPlaylistHtml=null,lastTrackHtml=null;
 function render(focusKey){
   var pl=active();
   if(view==='playlists'&&!panelOpen){
@@ -320,7 +339,7 @@ function render(focusKey){
       if(openMenu==='playlist:'+item.id)
         html+='<button type="button" class="deleteBtn" data-action="delete-playlist" data-id="'+esc(item.id)+'" data-focus-key="delete-playlist:'+esc(item.id)+'">刪除播放清單，'+esc(item.name)+'</button>';
     });
-    $('playlistList').innerHTML=html;
+    if(html!==lastPlaylistHtml){lastPlaylistHtml=html;$('playlistList').innerHTML=html;}
   }
   if(view==='tracks'&&!panelOpen){
     var thtml='';
@@ -332,11 +351,14 @@ function render(focusKey){
       if(openMenu==='track:'+t.id)
         thtml+='<button type="button" class="deleteBtn" data-action="delete-track" data-index="'+i+'" data-focus-key="delete-track:'+esc(t.id)+'">刪除，'+esc(t.name)+'</button>';
     });
-    $('trackList').innerHTML=thtml;
+    if(thtml!==lastTrackHtml){lastTrackHtml=thtml;$('trackList').innerHTML=thtml;}
   }
-  $('tracksHeading').textContent=pl?pl.name:'';
-  $('tracksHeading').setAttribute('aria-label',pl?(pl.name+'，共'+pl.tracks.length+'個檔案'):'播放清單');
+  var headingText=pl?pl.name:'';
+  if($('tracksHeading').textContent!==headingText)$('tracksHeading').textContent=headingText;
+  var headingLabel=pl?(pl.name+'，共'+pl.tracks.length+'個檔案'):'播放清單';
+  if($('tracksHeading').getAttribute('aria-label')!==headingLabel)$('tracksHeading').setAttribute('aria-label',headingLabel);
   $('backToPlaylistsBtn').setAttribute('aria-label','返回播放清單');
+  markedRowIndex=current;
   updateNowPlaying();
   applyView();
   if(focusKey){
@@ -346,18 +368,24 @@ function render(focusKey){
 }
 function updateNowPlaying(){
   var cur=tracks()[current];
-  nowEl.textContent=cur?cur.name:'尚未選擇';
-  nowEl.setAttribute('aria-label','現在播放，'+(cur?cur.name:'尚未選擇'));
+  var name=cur?cur.name:'尚未選擇';
+  if(nowEl.textContent!==name)nowEl.textContent=name;
+  var label='現在播放，'+name;
+  if(nowEl.getAttribute('aria-label')!==label)nowEl.setAttribute('aria-label',label);
 }
 /* 換一首只改選取記號，不整份清單重畫 */
+var markedRowIndex=-1;
 function markCurrentRow(){
   updateNowPlaying();
-  var rows=$('trackList').querySelectorAll('[data-action="track"]');
-  rows.forEach(function(b){
-    var on=parseInt(b.dataset.index,10)===current;
-    b.classList.toggle('current',on);
-    if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
-  });
+  if(markedRowIndex===current)return;
+  var list=$('trackList');
+  if(markedRowIndex>=0){
+    var old=list.querySelector('[data-action="track"][data-index="'+markedRowIndex+'"]');
+    if(old){old.classList.remove('current');old.removeAttribute('aria-current');}
+  }
+  var btn=list.querySelector('[data-action="track"][data-index="'+current+'"]');
+  if(btn){btn.classList.add('current');btn.setAttribute('aria-current','true');}
+  markedRowIndex=current;
 }
 /* 清單點按用一處接，不用每一列各綁一個，列很多也不卡 */
 function listClick(e){
@@ -905,10 +933,23 @@ async function startText(t,readyBlob,readySniffed){
   var chunks=splitText(text);
   if(!chunks.length){say('這個文字檔是空的。');return;}
   var box=$('textView');
-  box.innerHTML=text.replace(/\r/g,'').split(/\n+/)
-    .filter(function(line){return line.trim();})
+  var lines=text.replace(/\r/g,'').split(/\n+/)
+    .filter(function(line){return line.trim();});
+  /* 長文件不要一次塞全部段落，旁白樹太大會卡；先放前一百段，其餘空檔分批補 */
+  box.innerHTML=lines.slice(0,100)
     .map(function(line){return '<p>'+esc(line.trim())+'</p>';}).join('');
   box.hidden=false;
+  if(lines.length>100){
+    var rest=lines.slice(100),pos=0;
+    var appendBatch=function(){
+      if(box.hidden)return;
+      var batch=rest.slice(pos,pos+200);pos+=batch.length;
+      box.insertAdjacentHTML('beforeend',
+        batch.map(function(line){return '<p>'+esc(line.trim())+'</p>';}).join(''));
+      if(pos<rest.length)scheduleIdle(appendBatch);
+    };
+    scheduleIdle(appendBatch);
+  }
   var saved=parseInt(localStorage.getItem(posKey(t))||'0',10);
   if(!(saved>0&&saved<chunks.length))saved=0;
   var savedChar=parseInt(localStorage.getItem(posKey(t)+':char')||'0',10);
@@ -1105,8 +1146,10 @@ function updateSeekButtons(){
 }
 function updatePlayButton(){
   var playing=(textState&&textState.speaking)||(!audio.paused&&!audio.ended);
-  $('playPauseBtn').setAttribute('aria-label',playing?'暫停':'播放');
-  $('playIcon').textContent=playing?'⏸':'▶';
+  var label=playing?'暫停':'播放';
+  if($('playPauseBtn').getAttribute('aria-label')!==label)$('playPauseBtn').setAttribute('aria-label',label);
+  var icon=playing?'⏸':'▶';
+  if($('playIcon').textContent!==icon)$('playIcon').textContent=icon;
 }
 var sleepOptions=[0,30,45,60,90,'track'];
 var sleepChoice=0,sleepTimer=null,sleepAfterTrack=false;
@@ -1171,7 +1214,14 @@ $('speedBtn').addEventListener('click',function(){setSpeed(1,true);});
     var sec=Math.floor(media.currentTime);
     if(media.dataset.shownSec===String(sec))return;
     media.dataset.shownSec=String(sec);
-    if(media.duration){$('progress').value=Math.round(media.currentTime/media.duration*1000);$('progress').setAttribute('aria-valuetext',fmt(media.currentTime)+'，共'+fmt(media.duration));}
+    if(media.duration){
+      $('progress').value=Math.round(media.currentTime/media.duration*1000);
+      var minKey=Math.floor(media.currentTime/60)+'/'+Math.floor(media.duration/60);
+      if(media.dataset.ariaMin!==minKey){
+        media.dataset.ariaMin=minKey;
+        $('progress').setAttribute('aria-valuetext',fmt(media.currentTime)+'，共'+fmt(media.duration));
+      }
+    }
     var t=tracks()[current];
     if(t&&!isTextTrack(t)&&sec%5===0&&media.dataset.savedSec!==String(sec)){media.dataset.savedSec=String(sec);localStorage.setItem(posKey(t),String(media.currentTime));}
   });
@@ -1418,13 +1468,16 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612171200';
-var swReg=null,checkingUpdate=false;
+var APP_VERSION='202612171400';
+var swReg=null,checkingUpdate=false,lastUpdateCheck=0;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
 }
 function checkUpdate(){
   if(checkingUpdate||location.protocol!=='https:')return;
+  var now=Date.now();
+  if(now-lastUpdateCheck<60000)return;
+  lastUpdateCheck=now;
   checkingUpdate=true;
   if(swReg)swReg.update().catch(function(){});
   fetch('version.txt?t='+Date.now(),{cache:'no-store'})
@@ -1441,14 +1494,17 @@ function checkUpdate(){
     .then(function(){checkingUpdate=false;});
 }
 if('serviceWorker' in navigator&&location.protocol==='https:'){
-  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'})
-    .then(function(reg){swReg=reg;reg.update().catch(function(){});})
-    .catch(function(){});
+  scheduleIdle(function(){
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'})
+      .then(function(reg){swReg=reg;})
+      .catch(function(){});
+  });
 }
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible')checkUpdate();
 });
-checkUpdate();
+/* 先讓畫面能操作，空檔再查新版，不要一打開就卡 */
+scheduleIdle(checkUpdate);
 updateSeekButtons();applySpeed();updatePlayButton();updateModeButton();updateSleepButton();updateLoginButton();render();
 })();
 </script>
