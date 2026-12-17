@@ -48,10 +48,17 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 .deleteBtn{display:block;width:100%;background:#222;color:#fff;font-weight:700;border:2px solid #fff}
 .small{font-size:17px;color:#ddd}
 #video{width:100%;max-height:42vh;background:#000;display:block}
-#textView{padding:8px 2px;font-size:20px}
+#mainView{display:flex;flex-direction:column}
+.topBar{order:1}
+#video{order:2}
+#textView{order:3;height:42vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 2px;font-size:20px;scrollbar-width:none}
+#textView::-webkit-scrollbar{display:none}
+#textPage{padding:38vh 0}
 #textView p{margin:0 0 10px}
-#textPrev,#textNext{color:#bbb;font-size:17px}
-#textNow{background:#2a2a2a;color:#fff;font-size:22px;line-height:1.6;padding:12px 12px 12px 16px;box-shadow:inset 8px 0 0 #fff;border-radius:8px;min-height:64px}
+#textPrev,#textNext{color:#bbb;font-size:17px;height:54px;overflow:hidden}
+#textNow{background:#2a2a2a;color:#fff;font-size:22px;line-height:1.6;padding:12px 12px 12px 16px;box-shadow:inset 8px 0 0 #fff;border-radius:8px;min-height:96px}
+#textNow:focus{outline:4px solid #fff;outline-offset:3px}
+#addPanel,#playlistsView,#tracksView{order:4}
 .manual p{margin:0 0 12px}
 #manualBtn{display:flex;align-items:center;justify-content:space-between}
 #tracksHeading{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -62,7 +69,7 @@ input[type="range"]{width:100%;height:32px;accent-color:#fff;margin:0}
 [hidden]{display:none!important}
 a{color:#fff}
 </style>
-<script src="config.js?v=202612171430"></script>
+<script src="config.js?v=202612171500"></script>
 </head>
 <body>
 <main>
@@ -74,12 +81,6 @@ a{color:#fff}
 </div>
 </div>
 <video id="video" playsinline preload="metadata" hidden aria-hidden="true" tabindex="-1"></video>
-<div id="textView" hidden>
-<p id="textPrev" aria-hidden="true"></p>
-<p id="textNow" tabindex="0"></p>
-<p id="textNext" aria-hidden="true"></p>
-</div>
-
 <input id="localFiles" type="file" multiple hidden aria-label="選擇檔案">
 
 <div id="addPanel" hidden>
@@ -105,6 +106,13 @@ a{color:#fff}
 <button class="primary" id="addTrackBtn" type="button">＋ 加入檔案</button>
 </div>
 <div id="trackList"></div>
+</div>
+<div id="textView" hidden>
+<div id="textPage">
+<p id="textPrev" aria-hidden="true"></p>
+<p id="textNow" tabindex="0" role="button" aria-label="文件內容"></p>
+<p id="textNext" aria-hidden="true"></p>
+</div>
 </div>
 <div class="playerBar">
 <div class="playerBarInner">
@@ -152,19 +160,19 @@ a{color:#fff}
 <div class="manual" id="manualBox" hidden>
 <p>建立播放清單：按加入，寫清單名稱，再按選擇檔案，選好的檔案直接全部加入，不用再勾選。</p>
 <p>播放清單像資料夾。點清單名稱進去，裡面才是檔案。點檔案就開始播放。清單和檔案後面的三個點，裡面只有刪除。</p>
-<p>音檔和影片點下去就播，影片只播聲音。文件檔點下去會自己朗讀，包括純文字檔、電子書檔和文件檔，例如 txt、epub、docx、doc。電子書會逐章打開，先開始朗讀，不用等整本讀完。畫面只顯示正在讀的那一段，深灰底、白線標著，旁白滑到它會唸現在讀到哪一段，不會整本塞滿畫面滑不動。文件朗讀要開著畫面聽，鎖定畫面會停；音檔和影片鎖定畫面可以繼續播。</p>
+<p>音檔和影片點下去就播，影片只播聲音。文件檔點下去會自己朗讀，包括純文字檔、電子書檔和文件檔，例如 txt、epub、docx、doc。電子書會逐章打開，先開始朗讀，不用等整本讀完。畫面顯示正在讀的那一段，深灰底、白線標著。文件內容在旁白裡只占一個項目，只唸文件內容，不會一行一行唸。文件打開時焦點落在文件內容，往右滑就到下面的播放控制。在文件內容上三隻手指往上滑是下一頁，往下滑是上一頁，一頁跳十段。點兩下文件內容可以暫停或繼續朗讀。文件朗讀要開著畫面聽，鎖定畫面會停；音檔和影片鎖定畫面可以繼續播。</p>
 <p>旁白兩隻手指點兩下，可以暫停，再點兩下繼續播放，音檔和文件朗讀都一樣。鎖定畫面的暫停和播放也可以控制文件朗讀。</p>
 <p>最下面一排由左到右是播放模式、左邊按鈕、播放暫停、右邊按鈕、播放速度、睡眠定時。播放和暫停是同一個按鈕，記住上次聽到哪裡，按播放接著聽。</p>
 <p>左邊和右邊按鈕可以在設定裡改。左邊選上一首或倒退，右邊選下一首或快進，下面選倒退快進幾秒。文件朗讀時，倒退是上一段，快進是下一段。鎖定畫面的按鈕會跟著設定走。</p>
 <p>播放速度滑到它，往上滑加快零點一倍，往下滑減慢零點一倍，點兩下回到一倍。文件朗讀的速度也會跟著變。</p>
 <p>播放模式點一下換下一個，有順序播放、全部循環、單首循環、隨機播放。睡眠定時點一下換下一個，可以選三十分鐘、四十五分鐘、六十分鐘、九十分鐘，或播完這一首就停。</p>
 <p>播放進度可以滑動調整。文件朗讀時，進度是第幾段。</p>
-<p>返回按鈕在最左邊最上面。點進清單後，按返回回到播放清單，焦點回到剛才點的那個清單。讀電子書時也一樣，旁白四指點螢幕最上方附近，第一個項目就是返回；點最下方附近到最後一個項目，最後一個是睡眠定時。電腦鍵盤按 Home 到第一個，按 End 到最後一個。</p>
+<p>返回按鈕在最左邊最上面。點進清單後，按返回回到播放清單，焦點回到剛才點的那個清單。旁白四指點螢幕最上方附近到第一個項目，在播放清單頁第一個是設定，點進清單後第一個是返回。四指點螢幕最下方附近到最後一個項目，最後一個是睡眠定時。電腦鍵盤按 Home 到第一個，按 End 到最後一個，文件內容上按 PageDown 下一頁、PageUp 上一頁。</p>
 <p>登入雲端還沒開通，先用選擇檔案，選手機或電腦裡的檔案就可以播。選進來的檔案會存在手機裡，下次不用重新選。</p>
 </div>
 </section>
 
-<audio id="audio" preload="metadata"></audio>
+<audio id="audio" preload="metadata" aria-hidden="true" tabindex="-1"></audio>
 <audio id="keepAlive" loop preload="auto" aria-hidden="true" tabindex="-1"></audio>
 </main>
 <script>
@@ -840,7 +848,7 @@ var shownTextKey='';
 function hideTextView(){
   $('textView').hidden=true;
   $('textPrev').textContent='';$('textNow').textContent='';$('textNext').textContent='';
-  $('textNow').removeAttribute('aria-label');shownTextKey='';
+  $('textNow').setAttribute('aria-label','文件內容');shownTextKey='';textScrollBase=null;
 }
 function updateTextNow(){
   if(!textState)return;
@@ -851,14 +859,74 @@ function updateTextNow(){
   $('textPrev').textContent=chunks[i-1]||'';
   $('textNext').textContent=chunks[i+1]||'';
   var now=$('textNow');
-  if(!cur){
-    now.textContent=textState.loading?'正在打開，請稍等。':'';
-    now.setAttribute('aria-label',textState.loading?'正在打開，請稍等':'');
-    return;
-  }
-  now.textContent=cur;
-  now.setAttribute('aria-label',(textState.speaking?'正在讀第':'停在第')+(i+1)+'段，'+cur);
+  /* 文件內容只占一個旁白項目，名稱固定短句，不隨每一段改變，旁白才不會卡住 */
+  var label=textState.loading&&!cur?'文件內容，正在打開':(textState.speaking?'文件內容，朗讀中':'文件內容，已暫停');
+  if(now.getAttribute('aria-label')!==label)now.setAttribute('aria-label',label);
+  now.textContent=cur||(textState.loading?'正在打開，請稍等。':'');
 }
+/* 文件打開就把焦點落在文件內容，位置明確：往右滑到播放控制，四指點最上方回返回 */
+var textScrollBase=null,textPageLockUntil=0;
+function resetTextScroll(){
+  var view=$('textView');
+  requestAnimationFrame(function(){
+    if(view.hidden)return;
+    view.scrollTop=Math.max(0,(view.scrollHeight-view.clientHeight)/2);
+    textScrollBase=view.scrollTop;
+  });
+}
+function focusTextView(){
+  var ae=document.activeElement;
+  var fromTrack=ae&&ae.dataset&&ae.dataset.action==='track';
+  if(!ae||ae===document.body||fromTrack||ae===$('textNow')){
+    try{$('textNow').focus({preventScroll:true});}catch(e){$('textNow').focus();}
+  }
+  resetTextScroll();
+}
+/* 三指往上滑下一頁、往下滑上一頁：旁白把三指滑動變成捲動文件區，捲動方向就是翻頁方向 */
+function pageText(dir){
+  if(!textState||$('textView').hidden)return;
+  var nowMs=Date.now();
+  if(nowMs<textPageLockUntil)return;
+  textPageLockUntil=nowMs+700;
+  var page=10,target=textState.index+dir*page;
+  if(dir>0&&textState.loading&&target>=textState.chunks.length){
+    say('還在打開，稍等一下再翻下一頁。');resetTextScroll();return;
+  }
+  if(!textState.loading&&textState.chunks.length)target=Math.min(target,textState.chunks.length-1);
+  target=Math.max(0,target);
+  if(target===textState.index){
+    say(dir>0?'已經是最後一頁。':'已經是第一頁。');resetTextScroll();return;
+  }
+  var wasSpeaking=textState.speaking;
+  stopSpeech();
+  textState.index=target;textState.charOffset=0;
+  textProgress();updateTextNow();resetTextScroll();
+  say((dir>0?'下一頁':'上一頁')+'，第'+(target+1)+'段'+(textState.loading?'。':'，共'+textState.chunks.length+'段。'));
+  if(wasSpeaking)speakChunk();
+}
+$('textView').addEventListener('scroll',function(){
+  if(!textState||this.hidden||Date.now()<textPageLockUntil)return;
+  if(textScrollBase===null){textScrollBase=this.scrollTop;return;}
+  var delta=this.scrollTop-textScrollBase;
+  if(Math.abs(delta)<48)return;
+  pageText(delta>0?1:-1);
+},{passive:true});
+var textTouchY=null;
+$('textView').addEventListener('touchstart',function(e){
+  textTouchY=e.touches.length>=3?e.touches[0].clientY:null;
+},{passive:true});
+$('textView').addEventListener('touchend',function(e){
+  if(textTouchY===null)return;
+  var endY=e.changedTouches&&e.changedTouches[0]?e.changedTouches[0].clientY:textTouchY;
+  var dy=textTouchY-endY;textTouchY=null;
+  if(Math.abs(dy)>=40)pageText(dy>0?1:-1);
+},{passive:true});
+$('textNow').addEventListener('click',function(){if(textState)togglePlay();});
+$('textNow').addEventListener('keydown',function(e){
+  if(e.key==='PageDown'){e.preventDefault();pageText(1);}
+  else if(e.key==='PageUp'){e.preventDefault();pageText(-1);}
+  else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(textState)togglePlay();}
+});
 function clearSpeechTimers(){
   if(speechWatch){clearTimeout(speechWatch);speechWatch=null;}
   if(speechKeep){clearInterval(speechKeep);speechKeep=null;}
@@ -1004,7 +1072,7 @@ async function getTrackBlob(t){
 var textLoadGen=0;
 async function startText(t,readyBlob,readySniffed){
   if(textState&&textState.trackId===t.id&&(textState.chunks.length||textState.loading)){
-    $('textView').hidden=false;updateTextNow();
+    $('textView').hidden=false;updateTextNow();focusTextView();
     if(!textState.loading||textState.chunks.length>textState.index)speakChunk();
     else{textState.wantPlay=true;startKeepAlive();updatePlayButton();}
     return;
@@ -1016,7 +1084,7 @@ async function startText(t,readyBlob,readySniffed){
   if(!(savedChar>0))savedChar=0;
   textState={trackId:t.id,chunks:[],index:saved,charOffset:savedChar,speaking:false,loading:true,started:false,wantPlay:true};
   shownTextKey='';
-  $('textView').hidden=false;updateTextNow();updatePlayButton();
+  $('textView').hidden=false;updateTextNow();focusTextView();updatePlayButton();
   startKeepAlive();
   var blob=readyBlob||await getTrackBlob(t);
   if(gen!==textLoadGen)return;
@@ -1644,7 +1712,7 @@ async function listFolder(folder){
   }
 }
 /* 主畫面自動更新：開啟和回前景時查新版，有新版自動換，不用刪掉重加 */
-var APP_VERSION='202612171430';
+var APP_VERSION='202612171500';
 var swReg=null,checkingUpdate=false,lastUpdateCheck=0;
 function isPlayingNow(){
   return (textState&&textState.speaking)||(!audio.paused&&!audio.ended);
@@ -1682,6 +1750,7 @@ document.addEventListener('visibilitychange',function(){
 /* 先讓畫面能操作，空檔再查新版，不要一打開就卡 */
 scheduleIdle(checkUpdate);
 updateSeekButtons();applySpeed();updatePlayButton();updateModeButton();updateSleepButton();updateLoginButton();render();
+try{$('playlistsHeading').focus({preventScroll:true});}catch(e){}
 })();
 </script>
 </body>
